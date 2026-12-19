@@ -11,6 +11,7 @@ OUT = ROOT / '_site'
 
 REQUIRED = [
     'index.html',
+    'google494879c3fad4dd59.html',
     'robots.txt',
     'sitemap.xml',
     'manifest.webmanifest',

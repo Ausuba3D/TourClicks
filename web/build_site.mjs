@@ -10,6 +10,7 @@ const OUT = path.join(ROOT, '_site');
 
 const REQUIRED = [
   'index.html',
+  'google494879c3fad4dd59.html',
   'robots.txt',
   'sitemap.xml',
   'manifest.webmanifest',
