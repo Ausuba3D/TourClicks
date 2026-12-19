@@ -20,6 +20,9 @@ REQUIRED = [
     'js/ocr.js',
     'js/app.js',
     'assets/ps3971-template.webp',
+    'assets/tourclicks-logo.png',
+    'icons/favicon-32.png',
+    'icons/apple-touch-icon.png',
     'icons/tourclicks-icon.png',
     'icons/tourclicks-icon-512.png',
 ]

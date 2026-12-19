@@ -1,62 +1,51 @@
-# TourClicks tutorials and user guides
+# TourClicks Tutorials & User Guides
 
-These guides help new and regular users configure TourClicks correctly and use its main recordkeeping tools with less guesswork.
+These illustrated guides walk new and regular users through initial setup and day-to-day USPS recordkeeping in **TourClicks**.
 
-## Start here
+## Available Guides
 
 ### 1. Setup and First Use Guide
+Read this guide first to establish accurate schedule, pay-period, and leave baselines before logging daily rings.
 
-Read this guide before entering regular work records.
+- **[Read PDF Guide](TourClicks-Setup-and-First-Use-Guide.pdf)**
+- **[Download Editable Word Guide (.docx)](TourClicks-Setup-and-First-Use-Guide.docx)**
 
-- [PDF guide](TourClicks-Setup-and-First-Use-Guide.pdf)
-- [Editable Word guide](TourClicks-Setup-and-First-Use-Guide.docx)
+**Topics covered:**
+- Installing or opening the TourClicks PWA / WebAPK on Android, iPhone/iPad, or Desktop
+- Configuring your Saturday–Friday regular weekly schedule and nonscheduled (`N/S`) days
+- Setting your pay-period anchor and verifying pay-period start/end dates
+- Locating official leave balances in ePayroll and entering accrual baselines
+- Setting up FMLA cases and renewal alerts
+- Recording a test workday and exporting your first JSON backup
 
-It covers:
-
-- opening or installing TourClicks
-- setting the weekly schedule and non-scheduled days
-- choosing the pay-period anchor and checking pay-period start and end dates
-- entering leave accrual settings and official starting balances
-- locating leave values in ePayroll records
-- setting up FMLA cases
-- entering and checking a first test day
-- exporting the first JSON backup
+---
 
 ### 2. Daily Use Guide
+Keep this guide handy as a reference for daily punches, leave forms, and payroll checks.
 
-Use this as the main reference after setup.
+- **[Read PDF Guide](TourClicks-Daily-Use-Guide.pdf)**
+- **[Download Editable Word Guide (.docx)](TourClicks-Daily-Use-Guide.docx)**
 
-- [PDF guide](TourClicks-Daily-Use-Guide.pdf)
-- [Editable Word guide](TourClicks-Daily-Use-Guide.docx)
+**Topics covered:**
+- Daily `BT`, `OL`, `IL`, and `ET` ring entry (regular clock time & USPS hundredths)
+- Using the USPS Hundredths, Personal Makeup, and Partial-Leave **Calculators**
+- Generating fillable **PS Form 1260** and **PS Form 3971** PDFs
+- Recording timestamped **Timeline** notes and photo evidence
+- Reviewing the **Calendar**, **Postal Week 40h/56h** overtime bar, and **Reports**
+- Running on-device **Screenshot OCR** against LiteBlue Virtual Timecard / ePayroll
+- Maintaining regular `.json` backups across devices
 
-It covers:
+---
 
-- the Today screen and the daily workflow
-- BT, OL, IL, and ET entries
-- the Timeline and supporting notes or documents
-- the Calendar and pay-period review
-- the USPS hundredths and makeup-time Calculator
-- leave and FMLA tracking
-- daily and pay-period Reports
-- Android screenshot OCR comparison
-- regular JSON backup and restore checks
+## Important Reminders
 
-## File formats
+- Always verify schedules, pay-period dates, leave balances, FMLA details, and clock rings against your official USPS records.
+- TourClicks is **100% local-first** — data does not automatically sync across separate phones or browsers. Export `.json` backups regularly and keep copies off-device.
+- Never upload real employee records, EINs, unredacted screenshots, or exported `.json` backups to public GitHub issues.
+- TourClicks is independent software by **Ausuba3D** and is not affiliated with or endorsed by the United States Postal Service or any labor union.
 
-- PDF is recommended for reading, searching, printing, or sharing as a fixed guide.
-- DOCX is provided for editing, adding local notes, or producing an updated guide later.
-- The repository PDFs are optimized for online viewing. The Word files retain the editable guide content and embedded illustrations.
+## Quick Links
 
-## Important reminders
-
-- Verify schedules, pay-period dates, leave balances, FMLA information, and clock rings against your own official records.
-- TourClicks is local-first. Android and browser data do not automatically synchronize.
-- Export JSON backups regularly and keep copies outside the device or browser.
-- Do not add real employee records, private screenshots, or exported backups to this public repository.
-- TourClicks is independent software and is not affiliated with or endorsed by the United States Postal Service or any labor union.
-
-## Links
-
-- [TourClicks repository](https://github.com/Ausuba3D/TourClicks)
-- [Hosted TourClicks app](https://ausuba3d.github.io/TourClicks/)
-- [Main README](../../README.md)
+- **Live App:** [https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)
+- **Main Repository:** [https://github.com/Ausuba3D/TourClicks](https://github.com/Ausuba3D/TourClicks)
+- **Project Overview:** [`../../README.md`](../../README.md)

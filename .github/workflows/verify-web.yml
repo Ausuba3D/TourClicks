@@ -37,6 +37,9 @@ jobs:
           test -f _site/js/ocr.js
           test -f _site/js/app.js
           test -f _site/assets/ps3971-template.webp
+          test -f _site/assets/tourclicks-logo.png
+          test -f _site/icons/favicon-32.png
+          test -f _site/icons/apple-touch-icon.png
           test -f _site/icons/tourclicks-icon.png
           test -f _site/icons/tourclicks-icon-512.png
           node --check _site/js/core.js

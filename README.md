@@ -1,67 +1,142 @@
-# TourClicks
-
 <p align="center">
-  <img src="brand/tourclicks-logo.png" alt="TourClicks - Your tour. Your time." width="720">
+  <img src="brand/tourclicks-logo.png" alt="TourClicks — Your tour. Your time." width="680" />
 </p>
 
-TourClicks is a local-first Progressive Web App (PWA / WebAPK) and Android companion for personal USPS time, leave, FMLA, PS Form 3971 & PS Form 1260 generation, timeline documentation, payroll review, and LiteBlue clock-ring OCR comparison.
+<h1 align="center">TourClicks</h1>
 
-It is an independent Ausuba3D project. TourClicks is not affiliated with or endorsed by the United States Postal Service or any labor union.
+<p align="center">
+  <b>Local-First USPS Timecard, Leave, FMLA, Fillable Forms &amp; Payroll Verification PWA</b>
+</p>
 
-## Live App & Releases
+<p align="center">
+  <a href="https://ausuba3d.github.io/TourClicks/"><img src="https://img.shields.io/badge/Launch_App-TourClicks_PWA-2563EB?style=for-the-badge&logo=pwa&logoColor=white" alt="Launch TourClicks PWA" /></a>
+  <a href="https://github.com/Ausuba3D/TourClicks/actions/workflows/verify-web.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ausuba3D/TourClicks/verify-web.yml?branch=main&style=for-the-badge&label=PWA%20Build" alt="PWA Build Status" /></a>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0EA5E9?style=for-the-badge" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/Privacy-100%25_Local--First-059669?style=for-the-badge" alt="100% Local-First" />
+</p>
 
-- **Live Hosted PWA / WebAPK (v2.0.0):** [https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)
-  - **Android (Chrome / Edge):** Tap **Install App** (or Menu `⋮` → **Install app**) to install as a full-screen offline Android WebAPK.
-  - **iPhone / iPad (Safari):** Tap **Share** → **Add to Home Screen**.
-  - **Desktop (Chrome / Edge):** Click the install icon in the address bar.
-- **Legacy Android APK:** [TourClicks 1.0.2 - Android APK](https://github.com/Ausuba3D/TourClicks/releases/tag/v1.0.2-android) (`com.ausuba3d.tourclicks`)
+<p align="center">
+  <a href="https://ausuba3d.github.io/TourClicks/"><b>Live App</b></a> ·
+  <a href="#quick-install"><b>Quick Install</b></a> ·
+  <a href="#core-capabilities"><b>Capabilities</b></a> ·
+  <a href="#tutorials--user-guides"><b>User Guides</b></a> ·
+  <a href="#privacy--data-ownership"><b>Privacy</b></a> ·
+  <a href="#local-development"><b>Development</b></a>
+</p>
 
-## TourClicks 2.0.0 Pure PWA Highlights
+---
 
-- **Action-First Today Screen:** BT, OL, IL, and ET punch cards with simultaneous regular clock & USPS hundredths inputs, one-tap hero ring stamping, chronological tour ribbon, live timers, and Postal Week (Sat–Fri) 40h OT / 56h Penalty OT progress tracker
-- **Dedicated Calculator Tab (Next to Today):** Instant clock ↔ USPS hundredths converters, late/lunch/personal makeup calculator, and partial-leave interval calculator with dual `hr min` + USPS hundredths (`0.01 hr = 36s`) readouts
-- **Official Fillable PS Form 1260 (March 1993) PDF:** Generate, preview, edit, and download the authentic 2-page vector USPS PS Form 1260 (`NONTRANSACTOR CARD` + Reverse Time Conversion Table) with interactive AcroForm comb fields from Today or Calendar without altering saved records
-- **Audited PS Form 3971 PDF Generator & Leave Engine:** Scheduled-lunch-aware full & partial leave calculations, per-row manual hours overrides, official USPS Leave Types & Codes (`55`, `56`, `56-07`, `56-08`, `59/60`, `84`, `28`, `71`, etc.), FMLA case tracking, and live-previewed 2-page PS Form 3971 PDF export
-- **Timeline & Photo Evidence:** Live current `HH:MM` clock picker paired interchangeably with USPS hundredths (`100s`), manual-hold lock with one-tap `Now` reset, date strip navigation, and local photo compression
-- **100% Client-Side Reports & On-Device Web OCR:** Multi-page styled Timecard & Leave PDF export, CSV export, and private in-browser WebAssembly OCR (`Tesseract.js`) for LiteBlue Virtual Timecard / ePayroll screenshot comparison (including 90s Small clock variance classification)
-- **Dual Theme Design System:** **Carbon & Sky** (Dark) and **Postal Cobalt** (Light) with clean print styling
-- **100% Local-First & Backward Compatible:** Uses IndexedDB (`janus-timebook-db`) with full JSON backup export/import compatibility across TourClicks 1.0.x Android and 2.0.0 PWA
+**TourClicks** is a privacy-first, offline-capable Progressive Web App (**PWA / WebAPK**) engineered for United States Postal Service employees to maintain accurate personal records of daily clock rings, USPS hundredths, weekly overtime thresholds, leave balances, FMLA cases, workplace documentation, and official postal forms — **100% locally on your own device** with zero accounts, zero cloud servers, and zero telemetry.
 
-## Tutorials and user guides
+> **Independence Notice:** TourClicks is an independent project by **Ausuba3D**. It is not affiliated with, sponsored by, or endorsed by the United States Postal Service (USPS) or any labor union.
 
-- [Setup and First Use Guide (PDF)](docs/tutorials/TourClicks-Setup-and-First-Use-Guide.pdf)
-- [Daily Use Guide (PDF)](docs/tutorials/TourClicks-Daily-Use-Guide.pdf)
-- [Tutorial folder and editable Word versions](docs/tutorials/)
-- [Open the hosted TourClicks PWA](https://ausuba3d.github.io/TourClicks/)
+---
 
-## Privacy and data
+## Quick Install
 
-TourClicks is 100% local-first. Records stay in IndexedDB on the device/browser where they are created—no account, cloud database, or telemetry.
+Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)** on your device and install for full-screen offline operation:
 
-Export JSON backups regularly from **Settings ⚙ → Data, backup & migration**, especially before clearing browser data or moving records between devices.
+| Platform | Browser | Installation Steps |
+| :--- | :--- | :--- |
+| **Android (WebAPK)** | Chrome / Edge | Tap **Install App** on the banner (or tap **`⋮` → Install app**) to install a standalone offline Android WebAPK. |
+| **iPhone & iPad** | Safari | Tap **Share** (`↑`) → **Add to Home Screen** → **Add**, then launch TourClicks from your Home Screen icon. |
+| **Desktop** | Chrome / Edge | Click the **Install TourClicks** icon in the right side of the address bar for a standalone desktop window. |
 
-## Local PWA Development & Build
+*Legacy standalone Android package (`v1.0.2`): [GitHub Releases](https://github.com/Ausuba3D/TourClicks/releases/tag/v1.0.2-android). Existing v1.0.x Android users can migrate 100% of their records into the v2.0 PWA via **Settings ⚙ → Export / Import JSON backup**.*
+
+---
+
+## Core Capabilities
+
+### 1. Action-First Daily Timecard & Postal Week (Sat–Fri) Tracker
+- **Simultaneous Clock & USPS Hundredths (`0.01 hr = 36s`):** Enter or stamp **Begin Tour (`BT`)**, **Out Lunch (`OL`)**, **In Lunch (`IL`)**, and **End Tour (`ET`)** in either regular 12h/24h time or USPS decimal hundredths — both stay synchronized automatically.
+- **Postal Week `40h` OT & `56h` Penalty OT Progress Bar:** Live Saturday–Friday postal workweek rollup tracking straight time, daily/weekly overtime (`> 8h/day` or `> 40h/week`), penalty overtime (`> 10h/day` or `> 56h/week`), nonscheduled-day overtime, night differential (`18:00–06:00`), and December penalty-overtime exclusion windows.
+- **Chronological Tour Ribbon & Persistent Timers:** Visual day-composition timeline with a 6-hour lunch marker plus timestamp-backed **Tour** and **Lunch** stopwatches that keep exact elapsed time even if the app is closed.
+
+### 2. Dedicated USPS Calculators
+- **Hundredths ↔ Clock Converters:** Instant bidirectional conversion (`0.01 hr = 36 sec`, `0.10 hr = 6 min`).
+- **Late, Lunch & Personal Makeup Calculator:** Separates standard schedule rules from personal offset `ET` arithmetic, displaying dual **`hr / min` + USPS hundredths** readouts for every duration and variance.
+- **Partial-Leave Interval Calculator:** Computes net leave hours with automatic scheduled-lunch deduction and 1-tap transfer to **Leave & PS Form 3971**.
+
+### 3. Official Fillable Forms — 100% Client-Side PDF Generation
+- **Official PS Form 1260 (*March 1993 Nontransactor Card*):** Launch directly from **Today** or any **Calendar** day cell. Pre-populates rings (`BT`, `OL`, `IL`, `ET`, plus optional `MV` moves), `DES/ACT`, `Pay Loc.`, and `Route`, renders a live visual card preview, and exports an authentic **2-page vector AcroForm interactive fillable PDF** (including the official Reverse Time Conversion Table) without altering saved daily records.
+- **Audited PS Form 3971 (*Request for or Notification of Absence*):** Live-previewed 2-page PDF generator with split `From/Thru Date` & `Hour` columns, scheduled-lunch-aware partial/full-day leave math, manual per-day hour overrides, regular `N/S Day` auto-fill, optional EIN masking, and official USPS Leave Types & Timecard/Timeclock codes (`55`, `56`, `56-07/08`, `59/60`, `84`, `28`, `71`, `67`, `86`, etc.).
+
+### 4. Leave Balances, FMLA Cases & Postal Calendar
+- **ePayroll Accrual Projections:** Tracks carried-over, earned, advanced, and projected Annual Leave (`AL`) and Sick Leave (`SL`) across 26/27-period postal leave years, including Code `106`/`28` holiday-to-AL exchanges.
+- **FMLA Case & Renewal Alerts:** Monitors case expiration windows, reference numbers, and cumulative FMLA hours per case.
+- **Postal Pay-Period Calendar:** Alternating 14-day pay-period shading, `PP` start Saturdays, biweekly paydays (`PAY`), federal/designated holidays (`H`), `NS` days, and dot indicators.
+
+### 5. Timeline Documentation, Reports & On-Device LiteBlue OCR
+- **Timestamped Workplace Timeline:** Record work notes, instructions received, equipment issues, and safety observations with live `HH:MM` ↔ hundredths sync and locally compressed photo attachments.
+- **Privacy-Aware PDF & CSV Reports:** Export multi-page styled PDFs or CSV spreadsheets in **Private** (full profile), **Union / Steward** (masked EIN), or **Shareable** (EIN omitted) mode.
+- **On-Device WebAssembly OCR Comparison:** Crop LiteBlue **Virtual Timecard** or **ePayroll** screenshots and run private in-browser OCR (`Tesseract.js` with dark-mode contrast enhancement) to flag payroll discrepancies while classifying `≤ 90s` phone-vs-clock differences as a **Small clock variance**.
+
+### 6. Dual-Theme Design System
+- Instant top-bar toggle between **Carbon & Sky** (Dark) and **Postal Cobalt** (Light), paired with a dedicated light-paper print stylesheet.
+
+---
+
+## Tutorials & User Guides
+
+Step-by-step illustrated guides are available in [`docs/tutorials/`](docs/tutorials/) in both print-ready PDF and editable Word formats:
+
+| Guide | Purpose | Formats |
+| :--- | :--- | :--- |
+| **Setup & First Use Guide** | Configure your Sat–Fri schedule, pay-period anchor, ePayroll leave baselines, FMLA cases, and first JSON backup. | [PDF](docs/tutorials/TourClicks-Setup-and-First-Use-Guide.pdf) · [DOCX](docs/tutorials/TourClicks-Setup-and-First-Use-Guide.docx) |
+| **Daily Use Guide** | Daily `BT/OL/IL/ET` workflow, Calculators, Timeline notes, Leave/3971, Reports, OCR comparison, and backup checks. | [PDF](docs/tutorials/TourClicks-Daily-Use-Guide.pdf) · [DOCX](docs/tutorials/TourClicks-Daily-Use-Guide.docx) |
+
+---
+
+## Privacy & Data Ownership
+
+- **Zero Cloud / Zero Tracking:** TourClicks has no backend server, user login, analytics script, or external data transmission. All records, photos, and comparisons remain inside your browser's local `IndexedDB` database (`janus-timebook-db`).
+- **Regular Backups Recommended:** Because browser and device storage is strictly local, export a JSON backup regularly via **Settings ⚙ → Data, backup & migration** (*Download JSON backup* or *Share backup to Cloud / Files*) and store copies safely.
+
+---
+
+## Repository Structure & Local Development
+
+```text
+TourClicks/
+├── brand/                  # Official TourClicks logo wordmark & app icon assets
+├── docs/tutorials/         # PDF and editable DOCX user guides
+├── tools/verify_release.py # Automated release, branding & security verification
+└── web/                    # TourClicks 2.0 Pure PWA source
+    ├── index.html          # App shell, views & PS Form 3971 / 1260 modals
+    ├── manifest.webmanifest# Installable WebAPK & PWA manifest
+    ├── sw.js               # Offline Service Worker & WASM OCR runtime cache
+    ├── css/theme.css       # Carbon & Sky (Dark) + Postal Cobalt (Light) styles
+    ├── js/                 # Modular core, PDF/AcroForm generators, Web OCR & UI
+    ├── build_site.mjs      # Node static bundle builder -> _site/
+    └── serve.mjs           # Zero-dependency local preview server
+```
+
+### Build & Preview Locally
+
+Requirements: **Node.js 18+** (and optional **Python 3.10+** for release verification).
 
 ```bash
-# Build production static bundle into _site/
-node web/build_site.mjs
-# (or: python3 web/build_site.py)
+# 1. Verify source markers, icon dimensions & security rules
+python tools/verify_release.py
 
-# Serve _site/ locally on http://127.0.0.1:4173
+# 2. Build deterministic production PWA bundle into _site/
+node web/build_site.mjs
+
+# 3. Preview locally at http://127.0.0.1:4173
 node web/serve.mjs
 ```
 
-## Support
+---
 
-- Email: Ausuba3D@gmail.com
-- Buy Me a Coffee: https://buymeacoffee.com/Ausuba3D
-- GitHub: https://github.com/Ausuba3D/TourClicks
-- Linktree: https://linktr.ee/ausuba3d
+## Support & Contact
 
-## Security
+- **Live App:** [https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)
+- **Support Email:** [Ausuba3D@gmail.com](mailto:Ausuba3D@gmail.com) *(Do not send EINs, medical records, or unredacted sensitive documents)*
+- **Links & Updates:** [linktr.ee/ausuba3d](https://linktr.ee/ausuba3d)
+- **Support Development:** [buymeacoffee.com/Ausuba3D](https://buymeacoffee.com/Ausuba3D)
 
-Do not commit keystores, private keys, employee records, screenshots containing personal information, or exported TourClicks backups. See `SECURITY.md`.
+## Security & License
 
-## Source license
-
-Copyright 2026 Ausuba3D. All rights reserved. See `LICENSE`.
+- Please review [`SECURITY.md`](SECURITY.md) before reporting vulnerabilities or opening issues.
+- Copyright © 2026 **Ausuba3D**. All rights reserved. See [`LICENSE`](LICENSE) for terms.
