@@ -561,6 +561,40 @@ textarea::placeholder {
   background: var(--primary-soft);
 }
 
+/* Overnight / Tour 1 Service-Day Context Banner */
+.overnight-banner {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-active);
+  background: var(--primary-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.overnight-banner.active-open {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+
+.overnight-banner-title {
+  font-weight: 750;
+  color: var(--primary-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overnight-banner.active-open .overnight-banner-title {
+  color: var(--good-text);
+}
+
+.overnight-banner-detail {
+  color: var(--ink-secondary);
+  margin-top: 2px;
+  font-size: 12px;
+}
+
 input:focus,
 select:focus,
 textarea:focus {

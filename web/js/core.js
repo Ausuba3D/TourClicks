@@ -22,6 +22,7 @@ const addDays = (date, n) => {
   d.setDate(d.getDate() + n);
   return d;
 };
+const addDaysIso = (iso, n) => isoDate(addDays(parseDate(iso), n));
 const dateDiff = (a, b) => Math.round((parseDate(a) - parseDate(b)) / 86400000);
 const mod = (n, m) => ((n % m) + m) % m;
 const escHtml = s => String(s ?? '').replace(/[&<>'"]/g, c => ({
@@ -76,6 +77,7 @@ const DEFAULT_STATE = {
     scheduleByWeekday: defaultScheduleByWeekday,
     schedule: defaultSchedule,
     lunchMinutes: 30,
+    autoServiceDay: true,
     alRate: 6,
     slRate: 4,
     alBonus: 4,
@@ -457,6 +459,183 @@ function effectiveScheduleForDate(date) {
   return { ...template, weekday, source: 'weekly' };
 }
 
+/**
+ * Classifies whether a daily/weekly schedule crosses midnight and whether the majority of
+ * scheduled hours fall after midnight (USPS Tour 1 Service-Day rule: e.g. 9:00 PM – 5:30/6:00 AM
+ * belongs to the ending morning's Service Day in TACS / Virtual Timecard).
+ */
+function classifyScheduleOvernight(sched = {}) {
+  const isOff = Boolean(sched.isNonScheduled || sched.status === 'off');
+  const sMin = minutesOf(sched.start ?? sched.schedStart);
+  const eMin = minutesOf(sched.end ?? sched.schedEnd);
+  if (isOff || sMin == null || eMin == null) {
+    return { crossesMidnight: false, majorityAfterMidnight: false, preMidnightMin: 0, postMidnightMin: 0, sMin, eMin };
+  }
+  const crossesMidnight = eMin <= sMin;
+  if (!crossesMidnight) {
+    return { crossesMidnight: false, majorityAfterMidnight: false, preMidnightMin: 0, postMidnightMin: 0, sMin, eMin };
+  }
+  const preMidnightMin = 1440 - sMin;
+  const postMidnightMin = eMin;
+  const majorityAfterMidnight = postMidnightMin >= preMidnightMin;
+  return { crossesMidnight: true, majorityAfterMidnight, preMidnightMin, postMidnightMin, sMin, eMin };
+}
+
+/**
+ * Determines the physical calendar date (YYYY-MM-DD) on which Begin Tour (BT) occurs
+ * for a timecard stored under USPS Service Day `date`.
+ */
+function btCalendarDateForCard(date, dayOrSched = null) {
+  const day = dayOrSched && ('beginTour' in dayOrSched || 'schedStart' in dayOrSched)
+    ? dayOrSched
+    : state.days?.[date];
+  const sched = day || dayOrSched || effectiveScheduleForDate(date);
+  const info = classifyScheduleOvernight(sched);
+  const bMin = day?.beginTour ? minutesOf(day.beginTour) : null;
+  if (info.majorityAfterMidnight) {
+    // Tour 1 on Service Day D (e.g. Sat): evening BT (>= 12:00 PM) physically happens on D - 1 (Fri night)
+    if (bMin != null) return bMin >= 720 ? addDaysIso(date, -1) : date;
+    return addDaysIso(date, -1);
+  }
+  // Midnight-start Tour 1 (e.g. 00:00 -> 08:30 on Service Day D) with early pre-midnight BT (e.g. 23:55)
+  if (!sched.isNonScheduled && sched.status !== 'off' && info.sMin != null && info.sMin < 120 && bMin != null && bMin >= 1260) {
+    return addDaysIso(date, -1);
+  }
+  return date;
+}
+
+function btEpochMsForCard(date, day) {
+  if (!day?.beginTour) return null;
+  const c = parseClockText(day.beginTour);
+  if (!c) return null;
+  const calIso = btCalendarDateForCard(date, day);
+  const [y, mo, d] = calIso.split('-').map(Number);
+  const [h, mi, s] = c.split(':').map(Number);
+  return new Date(y, mo - 1, d, h, mi, s || 0).getTime();
+}
+
+/**
+ * Resolves the smart active Service Day for `now`:
+ * 1. Sticky Open Tour Lock: If an unfinished tour (BT stamped, no ET) started within [-0.5h, 15.5h],
+ *    stay locked on that card across midnight so OL, IL & ET never split onto a new blank card.
+ * 2. USPS Tour 1 Pre-Tour Service Day: When autoServiceDay is enabled and tomorrow's scheduled tour
+ *    crosses midnight with majority hours after midnight (e.g. 9:00 PM – 6:00 AM), opening the app
+ *    within 3 hours before scheduled BT targets tomorrow's USPS Service Day (matching TACS / LiteBlue).
+ * 3. Standard calendar today (`isoDate(now)`).
+ */
+function resolveSmartActiveDate(now = new Date()) {
+  const calToday = isoDate(now);
+  const calYesterday = addDaysIso(calToday, -1);
+  const calTomorrow = addDaysIso(calToday, 1);
+  const nowMs = now.getTime();
+
+  // 1. Check for an actively running open tour (BT stamped, ET missing)
+  let bestOpen = null;
+  for (const cand of [calToday, calYesterday, calTomorrow]) {
+    const d = state.days?.[cand];
+    if (!d || !d.beginTour || d.endTour) continue;
+    const btMs = btEpochMsForCard(cand, d);
+    if (btMs == null) continue;
+    const elapsedHours = (nowMs - btMs) / 3600000;
+    if (elapsedHours >= -0.5 && elapsedHours <= 15.5) {
+      if (!bestOpen || btMs > bestOpen.btMs) {
+        bestOpen = { date: cand, btMs, elapsedHours };
+      }
+    }
+  }
+  if (bestOpen) {
+    return { date: bestOpen.date, reason: 'open-tour', elapsedHours: bestOpen.elapsedHours };
+  }
+
+  // 2. Pre-tour USPS Tour 1 Service-Day targeting (e.g. Friday 9:00 PM -> Saturday Service Day)
+  if (state.settings?.autoServiceDay !== false) {
+    const tomDay = state.days?.[calTomorrow];
+    const tomComplete = Boolean(tomDay?.beginTour && tomDay?.endTour);
+    if (!tomComplete) {
+      const tomSched = effectiveScheduleForDate(calTomorrow);
+      const tomInfo = classifyScheduleOvernight(tomSched);
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      const todaySched = effectiveScheduleForDate(calToday);
+      const todayInfo = classifyScheduleOvernight(todaySched);
+      const todayDay = state.days?.[calToday];
+      const todayShiftStillPending = !todaySched.isNonScheduled &&
+        !todayInfo.majorityAfterMidnight &&
+        !todayDay?.endTour &&
+        todayInfo.eMin != null &&
+        !todayInfo.crossesMidnight &&
+        nowMin < todayInfo.eMin;
+
+      if (!todayShiftStillPending) {
+        if (tomInfo.majorityAfterMidnight && tomInfo.sMin != null) {
+          // Open window 3 hours before evening Tour 1 BT (never earlier than 12:00 PM)
+          const windowOpenMin = Math.max(720, tomInfo.sMin - 180);
+          if (nowMin >= windowOpenMin) {
+            return { date: calTomorrow, reason: 'tour1-service-day' };
+          }
+        } else if (!tomSched.isNonScheduled && tomInfo.sMin != null && tomInfo.sMin < 90) {
+          // Midnight-start Tour 1 (e.g. 00:00 – 08:30): target tomorrow within 90m before start (e.g. 22:30–23:59)
+          if ((tomInfo.sMin + 1440) - nowMin <= 90) {
+            return { date: calTomorrow, reason: 'tour1-midnight-window' };
+          }
+        }
+      }
+    }
+  }
+
+  return { date: calToday, reason: 'calendar-today' };
+}
+
+/**
+ * Returns user-facing overnight / Service-Day banner metadata when viewing a cross-midnight schedule
+ * or an actively locked cross-midnight open tour; returns null on normal daytime tours.
+ */
+function describeOvernightContext(date, now = new Date()) {
+  const calToday = isoDate(now);
+  const day = state.days?.[date];
+  const sched = day || effectiveScheduleForDate(date);
+  const info = classifyScheduleOvernight(sched);
+  const btCal = btCalendarDateForCard(date, day);
+  const isOpen = Boolean(day?.beginTour && !day?.endTour);
+
+  if (isOpen) {
+    const btMs = btEpochMsForCard(date, day);
+    const elapsedH = btMs != null ? (now.getTime() - btMs) / 3600000 : null;
+    const activeOpen = elapsedH != null && elapsedH >= -0.5 && elapsedH <= 15.5;
+    if (activeOpen && (info.crossesMidnight || date !== calToday || btCal !== date)) {
+      return {
+        kind: 'active-open',
+        title: `Active overnight tour · Service Day ${date}`,
+        detail: `BT stamped ${formatClockShort(day.beginTour)} (${btCal}). TourClicks stays locked on this card across midnight so OL, IL & ET stay together.`
+      };
+    }
+  }
+
+  if (info.majorityAfterMidnight) {
+    const prevDate = addDaysIso(date, -1);
+    const sTxt = formatClockShort(sched.start ?? sched.schedStart);
+    const eTxt = formatClockShort(sched.end ?? sched.schedEnd);
+    return {
+      kind: 'tour1-service',
+      title: `Tour 1 USPS Service Day · ${date}`,
+      detail: `Covers ${prevDate} ${sTxt} → ${date} ${eTxt}. Majority of scheduled hours fall after midnight, matching ${date} in TACS / LiteBlue.`
+    };
+  }
+
+  if (info.crossesMidnight) {
+    const nextDate = addDaysIso(date, 1);
+    const sTxt = formatClockShort(sched.start ?? sched.schedStart);
+    const eTxt = formatClockShort(sched.end ?? sched.schedEnd);
+    return {
+      kind: 'cross-midnight',
+      title: `Cross-midnight tour · Service Day ${date}`,
+      detail: `Covers ${date} ${sTxt} → ${nextDate} ${eTxt}. Majority of hours fall before midnight, staying on ${date}.`
+    };
+  }
+
+  return null;
+}
+
 function mergeDefaults() {
   const prior = state && state.settings ? state.settings : {};
   state.settings = { ...structuredClone(DEFAULT_STATE.settings), ...prior };
@@ -473,6 +652,7 @@ function mergeDefaults() {
     state.settings.schedule[i] = { work: !s.isNonScheduled, start: s.start, end: s.end };
   }
   state.settings.lunchMinutes = Number(state.settings.lunchMinutes || 30);
+  state.settings.autoServiceDay = state.settings.autoServiceDay !== false;
   state.settings.profile = { ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) };
   state.settings.support = { ...SUPPORT_DEFAULTS };
   state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';

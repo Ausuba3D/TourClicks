@@ -52,6 +52,7 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 - **Simultaneous Clock & USPS Hundredths (`0.01 hr = 36s`):** Enter or stamp **Begin Tour (`BT`)**, **Out Lunch (`OL`)**, **In Lunch (`IL`)**, and **End Tour (`ET`)** in either regular 12h/24h time or USPS decimal hundredths — both stay synchronized automatically.
 - **Postal Week `40h` OT & `56h` Penalty OT Progress Bar:** Live Saturday–Friday postal workweek rollup tracking straight time, daily/weekly overtime (`> 8h/day` or `> 40h/week`), penalty overtime (`> 10h/day` or `> 56h/week`), nonscheduled-day overtime, night differential (`18:00–06:00`), and December penalty-overtime exclusion windows.
 - **Chronological Tour Ribbon & Persistent Timers:** Visual day-composition timeline with a 6-hour lunch marker plus timestamp-backed **Tour** and **Lunch** stopwatches that keep exact elapsed time even if the app is closed.
+- **Tour 1 & Cross-Midnight Overnight Support:** Sticky open-tour lock across midnight (keeps `BT → OL → IL → ET` on one card when stamping after `12:00 AM`), automatic USPS Tour 1 Service-Day targeting (majority-hours rule, e.g. `9:00 PM – 6:00 AM` Friday night → Saturday Service Day in TACS/LiteBlue), cross-midnight live ribbon progress, and automatic per-row `MMDD` midnight rollover on PS Form 1260.
 
 ### 2. Dedicated USPS Calculators
 - **Hundredths ↔ Clock Converters:** Instant bidirectional conversion (`0.01 hr = 36 sec`, `0.10 hr = 6 min`).

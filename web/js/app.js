@@ -11,6 +11,7 @@ let setupStep = 0;
 let deferredInstallPrompt = null;
 let entryTimeLockedManual = false;
 let entryTimeLastSource = 'clock';
+let lastObservedCalendarToday = todayIso();
 
 function updateEntryTimeLabel() {
   const lbl = document.getElementById('entryTimeLabel');
@@ -150,14 +151,26 @@ function renderPostalWeekTracker(date) {
   `;
 }
 
+function liveNowMinuteForDay(day, date, anchor, now = new Date()) {
+  if (anchor == null) return null;
+  const baseIso = btCalendarDateForCard(date, day);
+  const diffDays = dateDiff(isoDate(now), baseIso);
+  if (diffDays < -1 || diffDays > 1) return null;
+  const rawMin = diffDays * 1440 + now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const isOpen = Boolean(day?.beginTour && !day?.endTour);
+  const info = classifyScheduleOvernight(day);
+  if (diffDays === 0) return rawMin;
+  if (isOpen && rawMin >= anchor - 30 && rawMin <= anchor + 960) return rawMin;
+  if (info.crossesMidnight && rawMin >= anchor - 180 && rawMin <= anchor + 1080) return rawMin;
+  return null;
+}
+
 function liveDaySegments(day, date) {
   const b = minutesOf(day.beginTour);
   if (b == null) return { work: [], lunch: null, workedMinutes: 0 };
   const anchor = b;
   const o = minutesOf(day.outLunch), i = minutesOf(day.inLunch), e = minutesOf(day.endTour);
-  const isToday = date === todayIso();
-  const d = new Date();
-  const now = isToday ? canonicalNear(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, anchor) : null;
+  const now = liveNowMinuteForDay(day, date, anchor);
   const work = [];
   let lunch = null;
   if (o != null) {
@@ -310,8 +323,7 @@ function renderChronologicalGlance() {
     ? `<div class="tc-six-hour-marker" style="left:${pct(six).toFixed(2)}%" title="6-hour lunch threshold"></div>`
     : '';
 
-  const d = new Date();
-  const nowMin = date === todayIso() ? canonicalNear(d.getHours() * 60 + d.getMinutes(), anchor) : null;
+  const nowMin = liveNowMinuteForDay(day, date, anchor);
   const nowHtml = nowMin != null && nowMin >= min && nowMin <= max
     ? `<div class="tc-now-marker" style="left:${pct(nowMin).toFixed(2)}%" title="Current time"></div>`
     : '';
@@ -361,6 +373,21 @@ function renderToday() {
   document.getElementById('dayPayPeriod').textContent = `PP${pad(pp.pp)}-WK${pp.week} (${pp.key}) · ${pp.periodStart} to ${pp.periodEnd}`;
   const hdrBadge = document.getElementById('headerPpBadge');
   if (hdrBadge) hdrBadge.textContent = `PP${pad(pp.pp)}-WK${pp.week}`;
+
+  const overnightBanner = document.getElementById('overnightTourBanner');
+  if (overnightBanner) {
+    const ctx = describeOvernightContext(date);
+    if (ctx) {
+      overnightBanner.className = `overnight-banner no-print ${ctx.kind}`;
+      overnightBanner.innerHTML = `
+        <div class="overnight-banner-title">${escHtml(ctx.title)}</div>
+        <div class="overnight-banner-detail">${escHtml(ctx.detail)}</div>
+      `;
+    } else {
+      overnightBanner.className = 'overnight-banner hidden no-print';
+      overnightBanner.innerHTML = '';
+    }
+  }
 
   document.getElementById('schedStart').value = formatClock(day.schedStart);
   document.getElementById('schedEnd').value = formatClock(day.schedEnd);
@@ -1662,18 +1689,33 @@ function buildDefault1260Rows(date) {
   const day = state.days[date] || getDay(date);
   const p = state.settings.profile || {};
   const s1260 = state.settings.ps1260 || {};
-  const mmdd = mmddFromIso(date);
   const opn = s1260.operationNo || p.financeNumber || '';
   const route = String(s1260.route || '').slice(0, 5);
-  const mk = (ringType, clockVal) => ({
-    dayIndicator: '',
-    mmdd,
-    ringType,
-    opnLu: opn,
-    routeNo: route,
-    clockTime: clockVal ? formatClockShort(clockVal) : '',
-    uspsTime: clockVal ? formatUspsFromClock(clockVal) : ''
-  });
+  const btCalDate = btCalendarDateForCard(date, day);
+  let prevCanonical = minutesOf(day.beginTour) ?? minutesOf(day.schedStart) ?? 0;
+
+  const mk = (ringType, clockVal) => {
+    let rowDateIso = btCalDate;
+    if (clockVal) {
+      const m = minutesOf(clockVal);
+      if (m != null) {
+        const cMin = canonicalAfter(m, prevCanonical);
+        prevCanonical = cMin;
+        rowDateIso = addDaysIso(btCalDate, Math.floor(cMin / 1440));
+      }
+    } else if (btCalDate !== date && ringType !== 'BT') {
+      rowDateIso = date;
+    }
+    return {
+      dayIndicator: '',
+      mmdd: mmddFromIso(rowDateIso),
+      ringType,
+      opnLu: opn,
+      routeNo: route,
+      clockTime: clockVal ? formatClockShort(clockVal) : '',
+      uspsTime: clockVal ? formatUspsFromClock(clockVal) : ''
+    };
+  };
   return [
     mk('BT', day.beginTour),
     mk('OL', day.outLunch),
@@ -1719,6 +1761,7 @@ function render1260RowsTable() {
   if (!tbody) return;
   tbody.innerHTML = ps1260RowsState.map((row, idx) => `
     <tr data-1260-idx="${idx}">
+      <td><input data-1260-field="dayIndicator" value="${escHtml(row.dayIndicator || '')}" maxlength="2" placeholder="--" style="max-width:44px;text-align:center" /></td>
       <td><input data-1260-field="mmdd" value="${escHtml(row.mmdd || '')}" maxlength="10" placeholder="12/18" /></td>
       <td>
         <select data-1260-field="ringType">
@@ -2199,6 +2242,8 @@ function saveScheduleEditor(prefix = 'weekly') {
 
 function renderSettings() {
   refreshScheduleEditor('weekly');
+  const autoSdEl = document.getElementById('autoServiceDayToggle');
+  if (autoSdEl) autoSdEl.checked = state.settings.autoServiceDay !== false;
   const p = state.settings.profile || PROFILE_DEFAULTS;
   for (const key of Object.keys(PROFILE_DEFAULTS)) {
     const id = 'profile' + key[0].toUpperCase() + key.slice(1);
@@ -2364,15 +2409,17 @@ function renderAll() {
 
 function bindEvents() {
   const today = todayIso();
-  document.getElementById('workDate').value = today;
-  document.getElementById('timelineDate').value = today;
+  const initialActive = resolveSmartActiveDate().date;
+  lastObservedCalendarToday = today;
+  document.getElementById('workDate').value = initialActive;
+  document.getElementById('timelineDate').value = initialActive;
   refreshLiveEntryTime(true);
-  document.getElementById('leaveStart').value = today;
-  document.getElementById('leaveEnd').value = today;
-  document.getElementById('reportTo').value = today;
-  document.getElementById('reportFrom').value = isoDate(addDays(new Date(), -13));
-  document.getElementById('ocrComparisonDate').value = today;
-  document.getElementById('calcSourceDate').value = today;
+  document.getElementById('leaveStart').value = initialActive;
+  document.getElementById('leaveEnd').value = initialActive;
+  document.getElementById('reportTo').value = initialActive;
+  document.getElementById('reportFrom').value = isoDate(addDays(parseDate(initialActive), -13));
+  document.getElementById('ocrComparisonDate').value = initialActive;
+  document.getElementById('calcSourceDate').value = initialActive;
 
   for (const id of PUNCH_ORDER) {
     const a = document.getElementById(id), b = document.getElementById(id + 'UspsInput');
@@ -2404,7 +2451,21 @@ function bindEvents() {
   document.getElementById('workDate').addEventListener('change', e => setActiveDate(e.target.value));
   document.getElementById('prevDayBtn').addEventListener('click', () => setActiveDate(isoDate(addDays(parseDate(activeDate()), -1))));
   document.getElementById('nextDayBtn').addEventListener('click', () => setActiveDate(isoDate(addDays(parseDate(activeDate()), 1))));
-  document.getElementById('jumpTodayBtn').addEventListener('click', () => setActiveDate(todayIso()));
+  document.getElementById('jumpTodayBtn').addEventListener('click', () => {
+    const smart = resolveSmartActiveDate();
+    const calToday = todayIso();
+    if (activeDate() === smart.date && smart.date !== calToday) {
+      setActiveDate(calToday);
+      showToast(`Switched to calendar date ${calToday}`, 'info', 2200);
+    } else {
+      setActiveDate(smart.date);
+      if (smart.reason === 'open-tour' && smart.date !== calToday) {
+        showToast(`Jumped to active overnight tour (${smart.date})`, 'info', 2200);
+      } else if (smart.reason !== 'calendar-today' && smart.date !== calToday) {
+        showToast(`Jumped to Tour 1 USPS Service Day (${smart.date})`, 'info', 2200);
+      }
+    }
+  });
   document.getElementById('openToday1260Btn')?.addEventListener('click', () => open1260Dialog(activeDate()));
 
   document.getElementById('heroStampBtn').addEventListener('click', e => {
@@ -2923,9 +2984,16 @@ function bindEvents() {
     showToast('Employee profile saved.', 'good');
   });
 
+  document.getElementById('autoServiceDayToggle')?.addEventListener('change', e => {
+    state.settings.autoServiceDay = e.target.checked;
+    queueSave();
+    renderToday();
+  });
   document.getElementById('saveSchedule').addEventListener('click', () => {
     try {
       saveScheduleEditor('weekly');
+      const autoSd = document.getElementById('autoServiceDayToggle');
+      if (autoSd) state.settings.autoServiceDay = autoSd.checked;
       state.settings.setupComplete = true;
       queueSave(); renderSettings(); renderToday(); renderCalendar();
       showToast('Weekly schedule saved.', 'good');
@@ -3097,10 +3165,25 @@ function bindEvents() {
     }
   }, 1000);
   setInterval(() => {
-    if (document.querySelector('.view.active')?.id === 'today' && activeDate() === todayIso()) {
+    const calNow = todayIso();
+    if (calNow !== lastObservedCalendarToday) {
+      const prevCal = lastObservedCalendarToday;
+      lastObservedCalendarToday = calNow;
+      const smart = resolveSmartActiveDate();
+      if (smart.reason === 'open-tour') {
+        if (activeDate() !== smart.date) setActiveDate(smart.date);
+        else { renderToday(); renderCalendar(); renderTimeline(activeDate()); }
+      } else if (activeDate() === prevCal) {
+        setActiveDate(smart.date);
+      } else {
+        renderCalendar();
+        renderTimeline(activeDate());
+      }
+    }
+    if (document.querySelector('.view.active')?.id === 'today') {
       renderChronologicalGlance();
     }
-  }, 30000);
+  }, 15000);
 
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW registration skipped:', err));

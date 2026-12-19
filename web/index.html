@@ -171,6 +171,9 @@
             </div>
           </div>
 
+          <!-- Overnight / Tour 1 USPS Service-Day Context Banner (shown only on cross-midnight tours) -->
+          <div class="overnight-banner hidden no-print" id="overnightTourBanner" role="status"></div>
+
           <!-- Hero Next-Punch Action Bar -->
           <div class="hero-punch-bar no-print" id="heroPunchBar">
             <div>
@@ -943,6 +946,10 @@
               <button type="button" class="btn small outline" id="resetWeeklySchedule">Reset defaults</button>
             </div>
             <div class="weekly-schedule-editor" id="weeklyScheduleEditor"></div>
+            <label class="inline-check" style="margin:10px 0 6px">
+              <input id="autoServiceDayToggle" type="checkbox" checked />
+              <span>Auto-target USPS Service Day for Tour 1 overnight shifts (majority of hours after midnight, e.g. Fri 9 PM → Sat Service Day)</span>
+            </label>
             <button type="button" class="btn" id="saveSchedule">Save weekly schedule</button>
           </div>
         </details>
@@ -1191,6 +1198,7 @@
             <table class="ps1260-rows-table">
               <thead>
                 <tr>
+                  <th title="Optional PSDS Day Indicator">Ind</th>
                   <th>MMDD</th>
                   <th>Tr. Code</th>
                   <th>FON-LU</th>
