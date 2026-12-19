@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ausuba3d.github.io/TourClicks/sitemap.xml

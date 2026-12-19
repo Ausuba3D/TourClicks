@@ -28,6 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f _site/index.html
+          test -f _site/robots.txt
+          test -f _site/sitemap.xml
           test -f _site/manifest.webmanifest
           test -f _site/sw.js
           test -f _site/css/theme.css

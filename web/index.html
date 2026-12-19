@@ -4,7 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" id="metaThemeColor" content="#121215" />
-  <meta name="description" content="TourClicks — Local-first USPS work time, leave, FMLA, PS Form 3971, notes, pay periods, OCR comparison, and calculators." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="author" content="Ausuba3D" />
+  <meta name="description" content="TourClicks — Free local-first USPS timecard PWA, hundredths time calculator (0.01 hr = 36s), fillable PS Form 1260 &amp; PS Form 3971 PDF generator, Postal Week 40h/56h overtime tracker, FMLA &amp; leave accrual tracker, and on-device LiteBlue OCR comparison." />
+  <meta name="keywords" content="TourClicks, USPS hundredths calculator, USPS time converter, fillable PS Form 1260 PDF, PS Form 3971 PDF generator, postal timecard app, USPS pay period calendar, USPS penalty overtime tracker, USPS FMLA tracker, LiteBlue virtual timecard OCR, Ausuba3D" />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/" />
   <meta name="app-version" content="2.0.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,15 +20,50 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="TourClicks" />
-  <meta property="og:title" content="TourClicks — Your tour. Your time." />
-  <meta property="og:description" content="Local-first USPS timecard, hundredths calculator, Postal Week 40h/56h overtime tracker, fillable PS Form 1260 &amp; PS Form 3971 PDFs, FMLA tracking, and on-device LiteBlue OCR." />
+  <meta property="og:title" content="TourClicks — USPS Timecard, Hundredths Calculator, PS Form 1260 &amp; 3971 PWA" />
+  <meta property="og:description" content="Free offline-capable USPS timecard, hundredths calculator, Postal Week 40h/56h overtime tracker, fillable PS Form 1260 &amp; PS Form 3971 PDFs, FMLA tracking, and on-device LiteBlue OCR." />
   <meta property="og:url" content="https://ausuba3d.github.io/TourClicks/" />
   <meta property="og:image" content="https://ausuba3d.github.io/TourClicks/assets/tourclicks-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="TourClicks — Your tour. Your time." />
-  <meta name="twitter:description" content="Local-first USPS timecard, hundredths calculator, fillable PS Form 1260 &amp; 3971 PDFs, FMLA tracking, and on-device OCR." />
+  <meta name="twitter:title" content="TourClicks — USPS Timecard, Hundredths Calculator, PS Form 1260 &amp; 3971 PWA" />
+  <meta name="twitter:description" content="Free offline-capable USPS timecard, hundredths calculator, fillable PS Form 1260 &amp; 3971 PDFs, FMLA tracking, and on-device OCR." />
   <meta name="twitter:image" content="https://ausuba3d.github.io/TourClicks/assets/tourclicks-logo.png" />
-  <title>TourClicks — Your tour. Your time.</title>
+  <title>TourClicks — USPS Timecard, Hundredths Calculator, PS Form 1260 &amp; 3971 PWA</title>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "TourClicks",
+      "alternateName": "TourClicks USPS Timecard & Hundredths Calculator",
+      "url": "https://ausuba3d.github.io/TourClicks/",
+      "image": "https://ausuba3d.github.io/TourClicks/assets/tourclicks-logo.png",
+      "description": "Privacy-first, offline-capable Progressive Web App for personal USPS timecard recordkeeping, hundredths time conversion, Postal Week 40h/56h overtime tracking, Tour 1 overnight service-day tracking, fillable PS Form 1260 and PS Form 3971 PDF generation, leave & FMLA tracking, and on-device LiteBlue Virtual Timecard OCR comparison.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Android, iOS, Windows, macOS, Linux, ChromeOS",
+      "browserRequirements": "Requires modern browser with IndexedDB and JavaScript",
+      "softwareVersion": "2.0.0",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "USPS hundredths to regular clock time converter (0.01 hour = 36 seconds)",
+        "Daily BT, OL, IL, ET clock-ring recordkeeping with Tour 1 overnight service-day support",
+        "Postal Week (Saturday-Friday) 40-hour overtime and 56-hour penalty overtime tracker",
+        "Official fillable 2-page PS Form 1260 (March 1993) PDF generator",
+        "PS Form 3971 leave request PDF generator with official USPS leave codes",
+        "Annual Leave, Sick Leave, and FMLA case renewal tracking",
+        "On-device WebAssembly OCR comparison for LiteBlue Virtual Timecard and ePayroll"
+      ],
+      "author": {
+        "@type": "Organization",
+        "name": "Ausuba3D",
+        "url": "https://github.com/Ausuba3D/TourClicks"
+      }
+    }
+  </script>
   <script>
     (function () {
       try {

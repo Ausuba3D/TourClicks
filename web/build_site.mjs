@@ -10,6 +10,8 @@ const OUT = path.join(ROOT, '_site');
 
 const REQUIRED = [
   'index.html',
+  'robots.txt',
+  'sitemap.xml',
   'manifest.webmanifest',
   'sw.js',
   'css/theme.css',
