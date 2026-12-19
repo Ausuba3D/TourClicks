@@ -1,0 +1,54 @@
+{
+  "name": "TourClicks",
+  "short_name": "TourClicks",
+  "description": "Local-first USPS time, leave, FMLA, PS Form 3971, documentation, and payroll comparison PWA.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#09090B",
+  "theme_color": "#121215",
+  "orientation": "portrait-primary",
+  "categories": ["productivity", "utilities", "finance"],
+  "icons": [
+    {
+      "src": "icons/tourclicks-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/tourclicks-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/tourclicks-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today Timecard",
+      "short_name": "Today",
+      "url": "./?view=today",
+      "icons": [{ "src": "icons/tourclicks-icon.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "USPS Calculators",
+      "short_name": "Calculator",
+      "url": "./?view=calculator",
+      "icons": [{ "src": "icons/tourclicks-icon.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Leave & PS Form 3971",
+      "short_name": "Leave / 3971",
+      "url": "./?view=leave",
+      "icons": [{ "src": "icons/tourclicks-icon.png", "sizes": "192x192" }]
+    }
+  ]
+}

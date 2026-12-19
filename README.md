@@ -4,65 +4,52 @@
   <img src="brand/tourclicks-logo.png" alt="TourClicks - Your tour. Your time." width="720">
 </p>
 
-TourClicks is a local-first Android and browser application for personal USPS time, leave, FMLA, documentation, payroll review, and clock-ring comparison.
+TourClicks is a local-first Progressive Web App (PWA / WebAPK) and Android companion for personal USPS time, leave, FMLA, PS Form 3971 & PS Form 1260 generation, timeline documentation, payroll review, and LiteBlue clock-ring OCR comparison.
 
 It is an independent Ausuba3D project. TourClicks is not affiliated with or endorsed by the United States Postal Service or any labor union.
 
-## Release
+## Live App & Releases
 
-Current releases:
+- **Live Hosted PWA / WebAPK (v2.0.0):** [https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)
+  - **Android (Chrome / Edge):** Tap **Install App** (or Menu `⋮` → **Install app**) to install as a full-screen offline Android WebAPK.
+  - **iPhone / iPad (Safari):** Tap **Share** → **Add to Home Screen**.
+  - **Desktop (Chrome / Edge):** Click the install icon in the address bar.
+- **Legacy Android APK:** [TourClicks 1.0.2 - Android APK](https://github.com/Ausuba3D/TourClicks/releases/tag/v1.0.2-android) (`com.ausuba3d.tourclicks`)
 
-- Android APK: [TourClicks 1.0.2 - Android APK](https://github.com/Ausuba3D/TourClicks/releases/tag/v1.0.2-android)
-- Web / PWA package: [TourClicks 1.0.0 - Web / PWA](https://github.com/Ausuba3D/TourClicks/releases/tag/v1.0.0-web)
-- Android package: `com.ausuba3d.tourclicks`
+## TourClicks 2.0.0 Pure PWA Highlights
 
-Android 1.0.2 retains the 1.0.1 system-inset compatibility fix and improves system-bar contrast: the status area uses the TourClicks dark background with light status icons, while the bottom navigation area remains light with dark controls.
-
-## Highlights
-
-- BT, OL, IL, and ET recordkeeping with direct time entry
-- Early/late start variance and personal makeup-time calculations
-- USPS hundredths conversion tools
-- Calendar with pay periods, paydays, holidays, NS days, leave, and record indicators
-- Timeline notes, photos, documents, and documentation records
-- Leave and FMLA tracking
-- Reports and daily/pay-period summaries
-- Screenshot OCR comparison on Android
-- Small clock-variance classification for phone-vs-USPS clock differences
-- Local JSON backup export/import
-- Installable offline-capable browser PWA
-- C5 teal-and-amber interface
+- **Action-First Today Screen:** BT, OL, IL, and ET punch cards with simultaneous regular clock & USPS hundredths inputs, one-tap hero ring stamping, chronological tour ribbon, live timers, and Postal Week (Sat–Fri) 40h OT / 56h Penalty OT progress tracker
+- **Dedicated Calculator Tab (Next to Today):** Instant clock ↔ USPS hundredths converters, late/lunch/personal makeup calculator, and partial-leave interval calculator with dual `hr min` + USPS hundredths (`0.01 hr = 36s`) readouts
+- **Official Fillable PS Form 1260 (March 1993) PDF:** Generate, preview, edit, and download the authentic 2-page vector USPS PS Form 1260 (`NONTRANSACTOR CARD` + Reverse Time Conversion Table) with interactive AcroForm comb fields from Today or Calendar without altering saved records
+- **Audited PS Form 3971 PDF Generator & Leave Engine:** Scheduled-lunch-aware full & partial leave calculations, per-row manual hours overrides, official USPS Leave Types & Codes (`55`, `56`, `56-07`, `56-08`, `59/60`, `84`, `28`, `71`, etc.), FMLA case tracking, and live-previewed 2-page PS Form 3971 PDF export
+- **Timeline & Photo Evidence:** Live current `HH:MM` clock picker paired interchangeably with USPS hundredths (`100s`), manual-hold lock with one-tap `Now` reset, date strip navigation, and local photo compression
+- **100% Client-Side Reports & On-Device Web OCR:** Multi-page styled Timecard & Leave PDF export, CSV export, and private in-browser WebAssembly OCR (`Tesseract.js`) for LiteBlue Virtual Timecard / ePayroll screenshot comparison (including 90s Small clock variance classification)
+- **Dual Theme Design System:** **Carbon & Sky** (Dark) and **Postal Cobalt** (Light) with clean print styling
+- **100% Local-First & Backward Compatible:** Uses IndexedDB (`janus-timebook-db`) with full JSON backup export/import compatibility across TourClicks 1.0.x Android and 2.0.0 PWA
 
 ## Tutorials and user guides
 
-New users should begin with the setup guide before entering daily records.
-
-- [Setup and First Use Guide (PDF)](docs/tutorials/TourClicks-Setup-and-First-Use-Guide.pdf) - configure the weekly schedule, pay-period anchor and dates, starting leave balances, FMLA cases, a first test record, and backups
-- [Daily Use Guide (PDF)](docs/tutorials/TourClicks-Daily-Use-Guide.pdf) - use Today, BT, OL, IL, ET, Timeline, Calendar, Calculator, leave and FMLA, reports, OCR comparison, and backups
+- [Setup and First Use Guide (PDF)](docs/tutorials/TourClicks-Setup-and-First-Use-Guide.pdf)
+- [Daily Use Guide (PDF)](docs/tutorials/TourClicks-Daily-Use-Guide.pdf)
 - [Tutorial folder and editable Word versions](docs/tutorials/)
-- [Open the hosted TourClicks app](https://ausuba3d.github.io/TourClicks/)
+- [Open the hosted TourClicks PWA](https://ausuba3d.github.io/TourClicks/)
 
 ## Privacy and data
 
-TourClicks is local-first. Records are stored on the device/browser where they are created. Android and web do not automatically synchronize.
+TourClicks is 100% local-first. Records stay in IndexedDB on the device/browser where they are created—no account, cloud database, or telemetry.
 
-Export backups regularly, especially before uninstalling an alpha/development build or moving records between Android and web.
+Export JSON backups regularly from **Settings ⚙ → Data, backup & migration**, especially before clearing browser data or moving records between devices.
 
-## Moving from Janus alpha builds
+## Local PWA Development & Build
 
-TourClicks 1.0 uses a new public-release application identity and signing key. Existing Janus alpha installations should export a JSON backup, install TourClicks, import the backup, and keep the old alpha app only until the imported records have been verified.
+```bash
+# Build production static bundle into _site/
+node web/build_site.mjs
+# (or: python3 web/build_site.py)
 
-## Web app
-
-The verified Web/PWA package is available from the Web release above. The hosted browser version is deployed with GitHub Pages from the verified web build workflow.
-
-Browser limitations are documented in `web/ANDROID-ONLY-FEATURES.md`.
-
-## Build
-
-Requirements: Java 17, Android SDK 36 / Build Tools 36, Gradle 8.11.1, Node.js, and Python 3.
-
-The public repository does not contain private release signing material. The permanent release key is stored separately in private backup infrastructure.
+# Serve _site/ locally on http://127.0.0.1:4173
+node web/serve.mjs
+```
 
 ## Support
 

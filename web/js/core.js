@@ -1,0 +1,1120 @@
+/* ==========================================================================
+   TourClicks 2.0 — Core State, IndexedDB, USPS Time & Weekly 40h/56h Engine
+   ========================================================================== */
+'use strict';
+
+const TC_VERSION = '2.0.0';
+// Keep DB_NAME='janus-timebook-db' so existing IndexedDB records & JSON backups migrate 100% intact
+const DB_NAME = 'janus-timebook-db';
+const DB_VERSION = 2;
+const STORE = 'state';
+const STATE_KEY = 'appState';
+
+const pad = n => String(n).padStart(2, '0');
+const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDate = s => {
+  const [y, m, d] = String(s).split('-').map(Number);
+  return new Date(y, m - 1, d, 12, 0, 0);
+};
+const todayIso = () => isoDate(new Date());
+const addDays = (date, n) => {
+  const d = new Date(date);
+  d.setDate(d.getDate() + n);
+  return d;
+};
+const dateDiff = (a, b) => Math.round((parseDate(a) - parseDate(b)) / 86400000);
+const mod = (n, m) => ((n % m) + m) % m;
+const escHtml = s => String(s ?? '').replace(/[&<>'"]/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+const PROFILE_DEFAULTS = {
+  firstName: '', middleInitial: '', lastName: '', ein: '',
+  craft: 'Maintenance', union: 'APWU', careerStatus: 'Career',
+  position: '', levelStep: '', hourlyPayRate: '',
+  installation: '', facilityType: '', workLocation: '',
+  city: '', stateCode: 'PR', zip: '', financeNumber: '', supervisor: ''
+};
+
+const SUPPORT_DEFAULTS = {
+  email: 'Ausuba3D@gmail.com',
+  linksUrl: 'https://linktr.ee/ausuba3d',
+  coffeeUrl: 'https://buymeacoffee.com/Ausuba3D',
+  githubUrl: 'https://github.com/Ausuba3D/TourClicks'
+};
+
+const TIMER_DEFAULTS = {
+  tour: { active: false, startedAt: null, accumulatedMs: 0 },
+  lunch: { active: false, startedAt: null, accumulatedMs: 0 }
+};
+
+const defaultScheduleByWeekday = {
+  0: { isNonScheduled: true,  start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  1: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  2: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  3: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  4: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  5: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
+  6: { isNonScheduled: true,  start: '05:00:00', end: '13:30:00', lunchMinutes: 30 }
+};
+
+const defaultSchedule = {
+  0: { work: false, start: '05:00:00', end: '13:30:00' },
+  1: { work: true,  start: '05:00:00', end: '13:30:00' },
+  2: { work: true,  start: '05:00:00', end: '13:30:00' },
+  3: { work: true,  start: '05:00:00', end: '13:30:00' },
+  4: { work: true,  start: '05:00:00', end: '13:30:00' },
+  5: { work: true,  start: '05:00:00', end: '13:30:00' },
+  6: { work: false, start: '05:00:00', end: '13:30:00' }
+};
+
+const DEFAULT_STATE = {
+  settings: {
+    schemaVersion: 6,
+    setupComplete: false,
+    scheduleByWeekday: defaultScheduleByWeekday,
+    schedule: defaultSchedule,
+    lunchMinutes: 30,
+    alRate: 6,
+    slRate: 4,
+    alBonus: 4,
+    advancedAl: 160,
+    openingAl: 0,
+    openingSl: 0,
+    baselineAlUsed: 0,
+    baselineSlUsed: 0,
+    balanceDate: todayIso(),
+    leaveYearStart: '2026-01-10',
+    leaveYearEnd: '2027-01-08',
+    fmlaEntitlement: 480,
+    penaltyExclusionStart: '',
+    penaltyExclusionEnd: '',
+    payAnchors: [{ year: 2026, pp: 1, start: '2025-12-13', count: 27 }],
+    profile: PROFILE_DEFAULTS,
+    support: SUPPORT_DEFAULTS,
+    reportPrivacy: 'union',
+    ps3971: { payLocation: '', daCode: '', contact: '', doNotCall: false },
+    ps1260: { payLocation: '', route: '', operationNo: '' },
+    lastBackupAt: ''
+  },
+  timers: TIMER_DEFAULTS,
+  days: {},
+  entries: [],
+  leaves: [],
+  fmlaCases: [],
+  holidays: [],
+  comparisons: []
+};
+
+let state = structuredClone(DEFAULT_STATE);
+let saveTimer = null;
+
+/* Non-Blocking Toast Notifications */
+function showToast(message, kind = 'info', durationMs = 3400) {
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.innerHTML = `<span>${escHtml(message)}</span>`;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.2s ease';
+    setTimeout(() => el.remove(), 220);
+  }, durationMs);
+}
+
+/* Theme Management (Carbon & Sky Dark  <->  Postal Cobalt Light) */
+function getTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function applyTheme(theme) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('tourclicks-theme', next); } catch (_) {}
+  const meta = document.getElementById('metaThemeColor');
+  if (meta) meta.setAttribute('content', next === 'light' ? '#0F172A' : '#121215');
+  const sun = document.getElementById('themeIconSun');
+  const moon = document.getElementById('themeIconMoon');
+  if (sun && moon) {
+    // When dark, show sun icon (tap for Postal Cobalt light); when light, show moon icon
+    sun.classList.toggle('hidden', next === 'light');
+    moon.classList.toggle('hidden', next === 'dark');
+  }
+}
+
+/* Clock & USPS Hundredths Math (1 USPS hundredth = 36 seconds) */
+function parseClockText(value) {
+  if (value == null) return null;
+  let s = String(value).trim().toUpperCase();
+  if (!s) return null;
+  s = s.replace(/\s+/g, ' ');
+  let ampm = '';
+  const ap = s.match(/\s*(A\.?M\.?|P\.?M\.?|A|P)$/);
+  if (ap) {
+    ampm = ap[1].startsWith('P') ? 'PM' : 'AM';
+    s = s.slice(0, ap.index).trim();
+  }
+  let h, m = 0, sec = 0;
+  if (s.includes(':')) {
+    const p = s.split(':');
+    if (p.length < 2 || p.length > 3) return null;
+    h = Number(p[0]); m = Number(p[1]); sec = p.length === 3 ? Number(p[2]) : 0;
+  } else if (/^\d{3,4}$/.test(s)) {
+    h = Number(s.slice(0, -2)); m = Number(s.slice(-2));
+  } else if (/^\d{1,2}$/.test(s)) {
+    h = Number(s);
+  } else {
+    return null;
+  }
+  if (!Number.isInteger(h) || !Number.isInteger(m) || !Number.isFinite(sec) || m < 0 || m > 59 || sec < 0 || sec >= 60) return null;
+  if (ampm) {
+    if (h < 1 || h > 12) return null;
+    if (ampm === 'AM' && h === 12) h = 0;
+    if (ampm === 'PM' && h !== 12) h += 12;
+  } else if (h < 0 || h > 23) {
+    return null;
+  }
+  return `${pad(h)}:${pad(m)}:${pad(Math.round(sec))}`;
+}
+
+function minutesOf(t) {
+  const c = parseClockText(t);
+  if (!c) return null;
+  const [h, m, s] = c.split(':').map(Number);
+  return h * 60 + m + s / 60;
+}
+
+function secondsOf(t) {
+  const m = minutesOf(t);
+  return m == null ? null : Math.round(m * 60);
+}
+
+function formatClock(t) {
+  const c = parseClockText(t);
+  if (!c) return '';
+  let [h, m, s] = c.split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${pad(m)}:${pad(s)} ${ap}`;
+}
+
+function formatClockShort(t) {
+  const c = parseClockText(t);
+  if (!c) return '';
+  let [h, m, s] = c.split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return s === 0 ? `${h}:${pad(m)} ${ap}` : `${h}:${pad(m)}:${pad(s)} ${ap}`;
+}
+
+function formatUspsFromClock(t) {
+  const sec = secondsOf(t);
+  if (sec == null) return '';
+  const hundredths = Math.round(sec / 36);
+  return `${pad(Math.floor(hundredths / 100))}.${pad(hundredths % 100)}`;
+}
+
+function uspsToClock(v) {
+  if (v == null || String(v).trim() === '') return null;
+  const n = Number(String(v).trim().replace(',', '.'));
+  if (!isFinite(n) || n < 0 || n >= 24) return null;
+  let sec = Math.round(n * 3600);
+  if (sec >= 86400) sec = 86399;
+  const h = Math.floor(sec / 3600); sec %= 3600;
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+function fmtMinutes(m) {
+  if (m == null || !isFinite(m)) return '--';
+  const sign = m < 0 ? '-' : '';
+  const totalSec = Math.round(Math.abs(m) * 60);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return secs > 0 ? `${sign}${hrs} hr ${pad(mins)} min ${pad(secs)}s` : `${sign}${hrs} hr ${pad(mins)} min`;
+}
+
+/**
+ * Converts minutes to USPS hundredths of an hour (0.01 hr = 36 seconds, 0.10 hr = 6 minutes).
+ */
+function minutesToUspsHours(m) {
+  if (m == null || !isFinite(m)) return null;
+  const sign = m < 0 ? -1 : 1;
+  const totalSec = Math.round(Math.abs(m) * 60);
+  return sign * (Math.round(totalSec / 36) / 100);
+}
+
+/**
+ * Formats any minute duration (< 60m or >= 60m) into both Hours+Minutes and USPS Hundredths.
+ * Example: 75 -> { hrMin: "1 hr 15 min", minLabel: "75 min", usps: "1.25 hr", combined: "1 hr 15 min · 1.25 hr" }
+ * Example: 45 -> { hrMin: "0 hr 45 min", minLabel: "45 min", usps: "0.75 hr", combined: "0 hr 45 min · 0.75 hr" }
+ */
+function formatDurationParts(m, { signed = false } = {}) {
+  if (m == null || !isFinite(m)) return { hrMin: '--', minLabel: '--', usps: '--', sub: '' };
+  const isNeg = m < -0.008;
+  const isPos = m > 0.008;
+  const prefix = signed ? (isNeg ? '-' : isPos ? '+' : '') : (isNeg ? '-' : '');
+  const absSec = Math.round(Math.abs(m) * 60);
+  const totalMin = Math.round(absSec / 60);
+  const hrs = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  const uspsVal = Math.round(absSec / 36) / 100;
+
+  const hrMin = `${prefix}${hrs} hr ${pad(remMin)} min`;
+  const minLabel = `${prefix}${totalMin} min`;
+  const usps = `${prefix}${uspsVal.toFixed(2)} hr`;
+  const sub = hrs > 0 ? `${usps} (${totalMin}m)` : `${usps} · ${minLabel}`;
+  return { hrMin, minLabel, usps, sub, totalMin, hrs, remMin, uspsVal };
+}
+
+function varianceDetailParts(delta) {
+  if (delta == null || !isFinite(delta)) return { primary: '--', sub: '' };
+  if (Math.abs(delta) < 0.5) return { primary: 'On time', sub: '0 hr 00 min · 0.00 hr' };
+  const tag = delta < 0 ? 'early' : 'late';
+  const sign = delta < 0 ? '-' : '+';
+  const parts = formatDurationParts(Math.abs(delta));
+  return {
+    primary: `${parts.hrMin} ${tag}`,
+    sub: `${sign}${parts.uspsVal.toFixed(2)} hr · ${parts.totalMin} min`
+  };
+}
+
+function fmtHours(h) {
+  return h == null || !isFinite(h) ? '--' : `${Number(h).toFixed(2)} h`;
+}
+
+function nowTime() {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function nowTimeHm() {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function canonicalAfter(raw, previous) {
+  if (raw == null) return null;
+  let v = raw;
+  while (v < previous) v += 1440;
+  return v;
+}
+
+function canonicalNear(raw, anchor) {
+  let v = raw;
+  if (anchor == null) return v;
+  while (v < anchor - 720) v += 1440;
+  while (v > anchor + 720) v -= 1440;
+  return v;
+}
+
+function signedDelta(actual, scheduled) {
+  if (actual == null || scheduled == null) return null;
+  let delta = actual - scheduled;
+  while (delta > 720) delta -= 1440;
+  while (delta < -720) delta += 1440;
+  return delta;
+}
+
+function varianceText(delta) {
+  if (delta == null) return '--';
+  const rounded = Math.round(Math.abs(delta));
+  if (Math.abs(delta) < 0.5) return 'On time';
+  return delta < 0 ? `${rounded} min early` : `${rounded} min late`;
+}
+
+function overlap(a1, a2, b1, b2) {
+  return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
+}
+
+function nightMinutesForSegments(segments) {
+  let total = 0;
+  for (const [start, end] of segments) {
+    const first = Math.floor(start / 1440) - 1, last = Math.floor(end / 1440) + 1;
+    for (let d = first; d <= last; d++) {
+      total += overlap(start, end, d * 1440, d * 1440 + 360);
+      total += overlap(start, end, d * 1440 + 1080, d * 1440 + 1440);
+    }
+  }
+  return total;
+}
+
+/* IndexedDB Load & Save */
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(DB_NAME, DB_VERSION);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE);
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function loadState() {
+  try {
+    const db = await openDb();
+    state = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const rq = tx.objectStore(STORE).get(STATE_KEY);
+      rq.onsuccess = () => resolve(rq.result || structuredClone(DEFAULT_STATE));
+      rq.onerror = () => reject(rq.error);
+    });
+    mergeDefaults();
+  } catch (e) {
+    console.error('loadState failed:', e);
+    state = structuredClone(DEFAULT_STATE);
+  }
+}
+
+function queueSave() {
+  const el = document.getElementById('saveStatus');
+  if (el) el.textContent = 'Saving...';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveState, 220);
+}
+
+async function saveState() {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(state, STATE_KEY);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    const el = document.getElementById('saveStatus');
+    if (el) el.textContent = 'Saved locally';
+  } catch (e) {
+    console.error('saveState failed:', e);
+  }
+}
+
+/* Migrations & Normalization */
+function migrateLegacyLeave(l) {
+  if (l.reason || l.charge || l.protection) return l;
+  const map = {
+    'annual': { reason: 'vacation', charge: 'annual', protection: 'none' },
+    'sick': { reason: 'own-illness', charge: 'sick', protection: 'none' },
+    'fmla-own': { reason: 'own-illness', charge: 'unassigned', protection: 'fmla-own' },
+    'fmla-dependent': { reason: 'dependent-care', charge: 'unassigned', protection: 'fmla-dependent' },
+    'lwop': { reason: 'other', charge: 'lwop', protection: 'none' },
+    'holiday': { reason: 'other', charge: 'holiday', protection: 'none' },
+    'sdo': { reason: 'vacation', charge: 'none', protection: 'none', unavailable: true },
+    'admin': { reason: 'other', charge: 'admin', protection: 'none' },
+    'training': { reason: 'other', charge: 'other', protection: 'none' },
+    'other': { reason: 'other', charge: 'other', protection: 'none' }
+  };
+  return { ...l, ...(map[l.type] || map.other), legacyType: l.type };
+}
+
+function normalizeWeeklyScheduleEntry(raw, weekday) {
+  const fallback = defaultScheduleByWeekday[weekday];
+  raw = raw || {};
+  const start = parseClockText(raw.start) || fallback.start;
+  const end = parseClockText(raw.end) || fallback.end;
+  const lunch = Math.max(0, Math.min(180, Number(raw.lunchMinutes ?? state?.settings?.lunchMinutes ?? fallback.lunchMinutes) || 0));
+  const isNonScheduled = raw.isNonScheduled != null ? Boolean(raw.isNonScheduled) : raw.work != null ? !Boolean(raw.work) : fallback.isNonScheduled;
+  return { isNonScheduled, start, end, lunchMinutes: lunch };
+}
+
+function legacyWeeklySchedule() {
+  const result = {};
+  for (let i = 0; i < 7; i++) {
+    const old = state?.settings?.schedule?.[i] || defaultSchedule[i];
+    result[i] = normalizeWeeklyScheduleEntry({
+      isNonScheduled: old.work === false,
+      start: old.start,
+      end: old.end,
+      lunchMinutes: state?.settings?.lunchMinutes || 30
+    }, i);
+  }
+  return result;
+}
+
+function weeklyScheduleForDay(weekday) {
+  return normalizeWeeklyScheduleEntry(state.settings.scheduleByWeekday?.[weekday], weekday);
+}
+
+function effectiveScheduleForDate(date) {
+  const weekday = parseDate(date).getDay();
+  const template = weeklyScheduleForDay(weekday);
+  const day = state.days?.[date];
+  if (day) {
+    return {
+      weekday,
+      isNonScheduled: day.status === 'off',
+      start: parseClockText(day.schedStart) || template.start,
+      end: parseClockText(day.schedEnd) || template.end,
+      lunchMinutes: Number(day.lunchMinutes ?? template.lunchMinutes),
+      source: day.scheduleSource || 'saved-day'
+    };
+  }
+  return { ...template, weekday, source: 'weekly' };
+}
+
+function mergeDefaults() {
+  const prior = state && state.settings ? state.settings : {};
+  state.settings = { ...structuredClone(DEFAULT_STATE.settings), ...prior };
+  if (!prior.scheduleByWeekday) {
+    state.settings.scheduleByWeekday = legacyWeeklySchedule();
+  } else {
+    const normalized = {};
+    for (let i = 0; i < 7; i++) normalized[i] = normalizeWeeklyScheduleEntry(prior.scheduleByWeekday[i], i);
+    state.settings.scheduleByWeekday = normalized;
+  }
+  state.settings.schedule = {};
+  for (let i = 0; i < 7; i++) {
+    const s = weeklyScheduleForDay(i);
+    state.settings.schedule[i] = { work: !s.isNonScheduled, start: s.start, end: s.end };
+  }
+  state.settings.lunchMinutes = Number(state.settings.lunchMinutes || 30);
+  state.settings.profile = { ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) };
+  state.settings.support = { ...SUPPORT_DEFAULTS };
+  state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';
+  state.settings.ps3971 = { payLocation: '', daCode: '', contact: '', doNotCall: false, ...(state.settings.ps3971 || {}) };
+  state.settings.ps1260 = { payLocation: '', route: '', operationNo: '', ...(state.settings.ps1260 || {}) };
+
+  state.timers = {
+    tour: { ...TIMER_DEFAULTS.tour, ...(state.timers?.tour || {}) },
+    lunch: { ...TIMER_DEFAULTS.lunch, ...(state.timers?.lunch || {}) }
+  };
+
+  if (!state.days) state.days = {};
+  if (!Array.isArray(state.entries)) state.entries = [];
+  if (!Array.isArray(state.leaves)) state.leaves = [];
+  if (!Array.isArray(state.fmlaCases)) state.fmlaCases = [];
+  if (!Array.isArray(state.holidays)) state.holidays = [];
+  if (!Array.isArray(state.comparisons)) state.comparisons = [];
+
+  state.leaves = state.leaves.map(migrateLegacyLeave);
+  state.fmlaCases = state.fmlaCases.map(c => ({ ...c, details: c.details || '' }));
+  for (const h of state.holidays) {
+    h.assignmentStatus = h.assignmentStatus || 'not-reviewed';
+    h.volunteeredAt = h.volunteeredAt || '';
+    h.schedulePostedAt = h.schedulePostedAt || '';
+    h.notifiedAt = h.notifiedAt || '';
+    h.assignmentNotes = h.assignmentNotes || '';
+  }
+
+  for (const day of Object.values(state.days)) {
+    const template = weeklyScheduleForDay(parseDate(day.date).getDay());
+    day.schedStart = parseClockText(day.schedStart) || template.start;
+    day.schedEnd = parseClockText(day.schedEnd) || template.end;
+    day.lunchMinutes = Math.max(0, Number(day.lunchMinutes ?? template.lunchMinutes));
+    for (const k of ['beginTour', 'outLunch', 'inLunch', 'endTour']) day[k] = parseClockText(day[k]) || '';
+    day.premiumOverride = Boolean(day.premiumOverride);
+    day.scheduleSource = day.scheduleSource || 'legacy-snapshot';
+  }
+
+  const hasExisting = Object.keys(state.days).length || state.entries.length || state.leaves.length || state.fmlaCases.length || state.holidays.length;
+  if (prior.setupComplete == null && hasExisting) state.settings.setupComplete = true;
+  state.settings.schemaVersion = 6;
+}
+
+function getDay(date) {
+  if (!state.days[date]) {
+    const s = effectiveScheduleForDate(date);
+    state.days[date] = {
+      date,
+      schedStart: s.start,
+      schedEnd: s.end,
+      lunchMinutes: s.lunchMinutes,
+      status: s.isNonScheduled ? 'off' : 'work',
+      scheduleSource: 'weekly',
+      beginTour: '', outLunch: '', inLunch: '', endTour: '',
+      regularOt: 0, penaltyOt: 0, nightHours: 0, premiumOverride: false
+    };
+  }
+  return state.days[date];
+}
+
+/* Daily Premium & Variance Calculation */
+function calcDay(day) {
+  const b = minutesOf(day.beginTour), o = minutesOf(day.outLunch), i = minutesOf(day.inLunch), e = minutesOf(day.endTour);
+  const ss = minutesOf(day.schedStart), se = minutesOf(day.schedEnd);
+  let worked = null, lunch = null, segments = [];
+  if (b != null && e != null) {
+    const bA = b;
+    let eA;
+    if (o != null && i != null) {
+      const oA = canonicalAfter(o, bA), iA = canonicalAfter(i, oA);
+      eA = canonicalAfter(e, iA);
+      if (oA >= bA && iA >= oA && eA >= iA) {
+        segments = [[bA, oA], [iA, eA]];
+        lunch = iA - oA;
+        worked = (oA - bA) + (eA - iA);
+      }
+    }
+    if (worked == null) {
+      eA = canonicalAfter(e, bA);
+      segments = [[bA, eA]];
+      worked = eA - bA;
+    }
+  }
+  const startVariance = signedDelta(b, ss);
+  const early = startVariance == null ? null : Math.max(0, -startVariance);
+  const late = startVariance == null ? null : Math.max(0, startVariance);
+
+  const workedHours = worked == null ? null : worked / 60;
+  const isOff = day.status === 'off';
+  let straight = null, autoOt = null, autoPenalty = null, autoNight = null;
+
+  if (workedHours != null) {
+    const exStart = state.settings.penaltyExclusionStart || '';
+    const exEnd = state.settings.penaltyExclusionEnd || '';
+    const excluded = Boolean(exStart && exEnd && day.date >= exStart && day.date <= exEnd);
+    autoNight = nightMinutesForSegments(segments) / 60;
+    if (isOff) {
+      straight = 0;
+      autoOt = Math.min(workedHours, 8);
+      autoPenalty = Math.max(0, workedHours - 8);
+    } else {
+      straight = Math.min(workedHours, 8);
+      autoOt = Math.min(Math.max(0, workedHours - 8), 2);
+      autoPenalty = Math.max(0, workedHours - 10);
+    }
+    if (excluded && autoPenalty > 0) {
+      autoOt += autoPenalty;
+      autoPenalty = 0;
+    }
+  }
+
+  const regularOt = day.premiumOverride ? Number(day.regularOt || 0) : autoOt;
+  const penaltyOt = day.premiumOverride ? Number(day.penaltyOt || 0) : autoPenalty;
+  const nightHours = day.premiumOverride ? Number(day.nightHours || 0) : autoNight;
+
+  return {
+    worked, lunch, startVariance, early, late,
+    straight, regularOt, penaltyOt, nightHours,
+    autoOt, autoPenalty, autoNight, segments,
+    endDelta: (e != null && se != null) ? e - se : null
+  };
+}
+
+/* Pay Period & Postal Week (Sat–Fri) 40h OT / 56h Penalty OT Rollup */
+function payPeriodFor(date) {
+  const anchors = [...state.settings.payAnchors].sort((a, b) => a.start.localeCompare(b.start));
+  let anchor = anchors[0];
+  for (const a of anchors) if (a.start <= date) anchor = a;
+  const diff = dateDiff(date, anchor.start);
+  let offset = Math.floor(diff / 14), year = anchor.year, pp = anchor.pp + offset;
+  const countFor = y => {
+    const a = anchors.find(x => x.year === y && x.pp === 1);
+    return a?.count || 26;
+  };
+  while (pp > countFor(year)) { pp -= countFor(year); year++; }
+  while (pp < 1) { year--; pp += countFor(year); }
+  const periodStart = addDays(parseDate(anchor.start), offset * 14);
+  const dayIn = mod(diff, 14);
+  const week = dayIn < 7 ? 1 : 2;
+  const weekStart = addDays(periodStart, (week - 1) * 7);
+  return {
+    year, pp, week,
+    key: `${year}-${pad(pp)}-${pad(week)}`,
+    weekStart: isoDate(weekStart),
+    weekEnd: isoDate(addDays(weekStart, 6)),
+    periodStart: isoDate(periodStart),
+    periodEnd: isoDate(addDays(periodStart, 13))
+  };
+}
+
+function basePp1Anchor() {
+  const a = [...state.settings.payAnchors].filter(x => x.pp === 1).sort((x, y) => x.start.localeCompare(y.start));
+  return a[0] || state.settings.payAnchors[0];
+}
+
+function isPayday(date) {
+  const a = basePp1Anchor();
+  if (!a) return false;
+  return parseDate(date).getDay() === 5 && mod(dateDiff(date, a.start) - 20, 14) === 0;
+}
+
+/**
+ * Computes Postal Week (Saturday through Friday) 40-hour OT & 56-hour Penalty OT thresholds.
+ */
+function calcPostalWeekSummary(date) {
+  const pp = payPeriodFor(date);
+  let workedHours = 0;
+  let dailyStraightSum = 0;
+  let dailyOtSum = 0;
+  let dailyPotSum = 0;
+  let leaveHours = 0;
+  let recordedDays = 0;
+
+  const exStart = state.settings.penaltyExclusionStart || '';
+  const exEnd = state.settings.penaltyExclusionEnd || '';
+
+  for (let i = 0; i < 7; i++) {
+    const iso = isoDate(addDays(parseDate(pp.weekStart), i));
+    const day = state.days[iso];
+    if (day && day.beginTour && day.endTour) {
+      const c = calcDay(day);
+      if (c.worked != null) {
+        recordedDays++;
+        workedHours += c.worked / 60;
+        dailyStraightSum += Number(c.straight || 0);
+        dailyOtSum += Number(c.regularOt || 0);
+        dailyPotSum += Number(c.penaltyOt || 0);
+      }
+    }
+    const dayLeaves = state.leaves.filter(l => l.date === iso && Number(l.hours || 0) > 0);
+    for (const l of dayLeaves) leaveHours += Number(l.hours || 0);
+  }
+
+  // Weekly 40h / 56h thresholds:
+  // Straight time in a postal week caps at 40.00h; total worked > 56.00h crosses weekly Penalty OT
+  const excludedWeek = Boolean(exStart && exEnd && pp.weekStart <= exEnd && pp.weekEnd >= exStart);
+  const weeklyOver40 = Math.max(0, workedHours - 40);
+  const weeklyOver56 = excludedWeek ? 0 : Math.max(0, workedHours - 56);
+
+  const effectivePot = Math.max(dailyPotSum, weeklyOver56);
+  const totalPremium = Math.max(dailyOtSum + dailyPotSum, weeklyOver40);
+  const effectiveOt = Math.max(0, totalPremium - effectivePot);
+  const effectiveStraight = Math.max(0, workedHours - effectiveOt - effectivePot);
+
+  return {
+    pp,
+    weekStart: pp.weekStart,
+    weekEnd: pp.weekEnd,
+    workedHours,
+    leaveHours,
+    recordedDays,
+    effectiveStraight,
+    effectiveOt,
+    effectivePot,
+    remainingTo40: Math.max(0, 40 - workedHours),
+    remainingTo56: Math.max(0, 56 - workedHours),
+    over40: workedHours > 40.001,
+    over56: workedHours > 56.001 && !excludedWeek,
+    excludedWeek
+  };
+}
+
+/* Leave Labels & Accrual Engine */
+const reasonLabels = {
+  'vacation': 'Vacation or personal',
+  'own-illness': 'Own illness or medical',
+  'dependent-care': 'Dependent care',
+  'union-official': 'Union official business',
+  'wounded-warrior': 'Wounded Warrior',
+  'military': 'Military duty',
+  'other': 'Other'
+};
+
+const chargeLabels = {
+  'annual': 'Annual leave',
+  'sick': 'Sick leave',
+  'lwop': 'LWOP',
+  'union-lwop': 'LWOP — Union Official',
+  'wounded-warrior': 'Wounded Warrior Leave',
+  'military': 'Military Leave',
+  'military-lwop': 'LWOP — Military',
+  'holiday': 'Holiday — AL Leave Exchange',
+  'cop': 'COP — USPS',
+  'court-duty': 'Court Duty',
+  'hq-admin': 'HQ Authorized Administrative',
+  'act-of-nature': 'Act of Nature',
+  'blood-donor': 'Blood Donor',
+  'voting': 'Voting Leave',
+  'donated': 'Donated Leave',
+  'iod-owcp': 'LWOP — IOD/OWCP',
+  'lwop-sick': 'LWOP — In Lieu of Sick Leave',
+  'lwop-maternity': 'LWOP — Maternity',
+  'lwop-personal': 'LWOP — Personal Reasons',
+  'lwop-proffered': 'LWOP — Proffered',
+  'civil-defense': 'Civil Defense',
+  'civil-disorder': 'Civil Disorder',
+  'relocation': 'Relocation',
+  'awol': 'Absent Without Leave',
+  'admin': 'Other Paid / Administrative Leave',
+  'other': 'Other Paid Leave',
+  'none': 'No leave hours',
+  'unassigned': 'Unassigned legacy FMLA charge'
+};
+
+/**
+ * Resolves the official USPS Leave Code (Time Card + FMLA/Dep. Care + 5-digit Time Clock)
+ * from the PS Form 3971 Reverse "Leave Types and Codes" table.
+ */
+function resolveUspsLeaveCode({ charge = 'annual', reason = 'vacation', protection = 'none', isPartialDay = false } = {}) {
+  const isFmla = String(protection || '').startsWith('fmla');
+  const isDepFmla = protection === 'fmla-dependent';
+  const isDepCare = isDepFmla || protection === 'dependent-nonfmla' || reason === 'dependent-care';
+
+  switch (charge) {
+    case 'annual':
+      return isFmla
+        ? { card: '55', sub: '01', clock: '05599', code: '55-01 (05599)', label: 'Annual – FMLA' }
+        : { card: '55', sub: '',   clock: '05500', code: '55 (05500)',    label: 'Annual' };
+    case 'sick':
+      if (isDepCare && isFmla) {
+        return { card: '56', sub: '07', clock: '05698', code: '56-07 (05698)', label: 'Sick – Dependent Care – FMLA' };
+      }
+      if (isDepCare) {
+        return { card: '56', sub: '08', clock: '05697', code: '56-08 (05697)', label: 'Sick – Dependent Care' };
+      }
+      return isFmla
+        ? { card: '56', sub: '02', clock: '05699', code: '56-02 (05699)', label: 'Sick – FMLA' }
+        : { card: '56', sub: '',   clock: '05600', code: '56 (05600)',    label: 'Sick' };
+    case 'holiday':
+      return { card: '28', sub: '', clock: '02800', code: '28 (02800)', label: 'Holiday – AL Leave Exchange' };
+    case 'lwop':
+      if (isPartialDay) {
+        return isFmla
+          ? { card: '59', sub: '05', clock: '05999', code: '59-05 (05999)', label: 'LWOP – Part Day – FMLA' }
+          : { card: '59', sub: '',   clock: '05900', code: '59 (05900)',    label: 'LWOP – Part Day' };
+      }
+      return isFmla
+        ? { card: '60', sub: '06', clock: '06999', code: '60-06 (06999)', label: 'LWOP – Full Day – FMLA' }
+        : { card: '60', sub: '',   clock: '06000', code: '60 (06000)',    label: 'LWOP – Full Day' };
+    case 'lwop-sick':
+      return isPartialDay
+        ? { card: '59', sub: '', clock: '05901', code: '59 (05901)', label: 'LWOP – In Lieu of Sick Leave (Part Day)' }
+        : { card: '60', sub: '', clock: '06001', code: '60 (06001)', label: 'LWOP – In Lieu of Sick Leave (Full Day)' };
+    case 'lwop-maternity':
+      return isPartialDay
+        ? { card: '59', sub: '', clock: '05905', code: '59 (05905)', label: 'LWOP – Maternity (Part Day)' }
+        : { card: '60', sub: '', clock: '06005', code: '60 (06005)', label: 'LWOP – Maternity (Full Day)' };
+    case 'lwop-personal':
+      return isPartialDay
+        ? { card: '59', sub: '', clock: '05903', code: '59 (05903)', label: 'LWOP – Personal Reasons (Part Day)' }
+        : { card: '60', sub: '', clock: '06003', code: '60 (06003)', label: 'LWOP – Personal Reasons (Full Day)' };
+    case 'lwop-proffered':
+      return isPartialDay
+        ? { card: '59', sub: '', clock: '05902', code: '59 (05902)', label: 'LWOP – Proffered (Part Day)' }
+        : { card: '60', sub: '', clock: '06002', code: '60 (06002)', label: 'LWOP – Proffered (Full Day)' };
+    case 'union-lwop':
+      return { card: '84', sub: '', clock: '08400', code: '84 (08400)', label: 'LWOP – Union Official' };
+    case 'military':
+      return { card: '67', sub: '', clock: '06700', code: '67 (06700)', label: 'Military' };
+    case 'military-lwop':
+      return { card: '44', sub: '', clock: '04400', code: '44 (04400)', label: 'LWOP – Military' };
+    case 'cop':
+      return isFmla
+        ? { card: '71', sub: '03', clock: '07199', code: '71-03 (07199)', label: 'COP – USPS – FMLA' }
+        : { card: '71', sub: '',   clock: '07100', code: '71 (07100)',    label: 'COP – USPS' };
+    case 'court-duty':
+      return { card: '61', sub: '', clock: '06100', code: '61 (06100)', label: 'Court Duty' };
+    case 'hq-admin':
+      return { card: '79', sub: '', clock: '07900', code: '79 (07900)', label: 'HQ Authorized Administrative' };
+    case 'act-of-nature':
+      return { card: '78', sub: '', clock: '07800', code: '78 (07800)', label: 'Act of Nature' };
+    case 'blood-donor':
+      return { card: '69', sub: '', clock: '06900', code: '69 (06900)', label: 'Blood Donor' };
+    case 'civil-defense':
+      return { card: '77', sub: '', clock: '07700', code: '77 (07700)', label: 'Civil Defense' };
+    case 'civil-disorder':
+      return { card: '81', sub: '', clock: '08100', code: '81 (08100)', label: 'Civil Disorder' };
+    case 'relocation':
+      return { card: '80', sub: '', clock: '00500', code: '80 (00500)', label: 'Relocation' };
+    case 'voting':
+      return { card: '85', sub: '', clock: '08500', code: '85 (08500)', label: 'Voting Leave' };
+    case 'donated':
+      return isFmla
+        ? { card: '46', sub: '', clock: '04600', code: '46 (04600)', label: 'Donated – FMLA' }
+        : { card: '45', sub: '', clock: '04500', code: '45 (04500)', label: 'Donated' };
+    case 'iod-owcp':
+      return isFmla
+        ? { card: '49', sub: '04', clock: '04999', code: '49-04 (04999)', label: 'LWOP – IOD/OWCP – FMLA' }
+        : { card: '49', sub: '',   clock: '04900', code: '49 (04900)',    label: 'LWOP – IOD/OWCP' };
+    case 'awol':
+      return { card: '24', sub: '', clock: '02400', code: '24 (02400)', label: 'Absent Without Leave' };
+    case 'admin':
+    case 'wounded-warrior':
+    case 'other':
+      return { card: '86', sub: '', clock: '08600', code: '86 (08600)', label: 'Other Paid Leave' };
+    case 'none':
+      return { card: '', sub: '', clock: '', code: '', label: 'Unavailable only (0 leave hours)' };
+    default:
+      return { card: '86', sub: '', clock: '08600', code: '86 (08600)', label: 'Other Paid Leave' };
+  }
+}
+
+const protectionLabels = {
+  'none': 'No FMLA',
+  'fmla-own': 'FMLA own',
+  'fmla-dependent': 'FMLA dependent care',
+  'dependent-nonfmla': 'Dependent care — non-FMLA'
+};
+
+function leaveCharge(l) { return l.charge || migrateLegacyLeave(l).charge; }
+function leaveProtection(l) { return l.protection || migrateLegacyLeave(l).protection; }
+function leaveDisplay(l) {
+  const prot = leaveProtection(l);
+  return `${reasonLabels[l.reason] || l.reason || 'Leave'} | ${chargeLabels[leaveCharge(l)] || leaveCharge(l)}${prot && prot !== 'none' ? ` | ${protectionLabels[prot] || prot}` : ''}`;
+}
+
+function scheduledHoursForDate(date) {
+  const s = effectiveScheduleForDate(date);
+  if (s.isNonScheduled) return 0;
+  const start = minutesOf(s.start), end = minutesOf(s.end);
+  if (start == null || end == null) return 8;
+  let span = end - start;
+  if (span < 0) span += 1440;
+  return Math.max(0, (span - Number(s.lunchMinutes || 0)) / 60);
+}
+
+/**
+ * Returns the date's configured lunch duration in minutes and expected [lunchStart, lunchEnd] window
+ * from the saved daily record or regular weekly schedule.
+ */
+function expectedLunchWindowForDate(date) {
+  const s = effectiveScheduleForDate(date);
+  const day = state.days?.[date];
+  if (s.isNonScheduled) return { lunchMinutes: 0, windowStart: null, windowEnd: null, source: 'nonscheduled' };
+  const configuredMin = Math.max(0, Number(s.lunchMinutes ?? state.settings.lunchMinutes ?? 30));
+  const anchor = minutesOf(s.start);
+
+  // If the day already has recorded OL & IL punches, use that exact window
+  if (day?.outLunch && day?.inLunch) {
+    const ol = canonicalNear(minutesOf(day.outLunch), anchor ?? 0);
+    const il = canonicalAfter(minutesOf(day.inLunch), ol);
+    if (ol != null && il != null && il >= ol) {
+      return { lunchMinutes: il - ol, configuredMin, windowStart: ol, windowEnd: il, source: 'recorded-punches' };
+    }
+  }
+
+  if (configuredMin <= 0 || anchor == null) {
+    return { lunchMinutes: configuredMin, configuredMin, windowStart: null, windowEnd: null, source: s.source };
+  }
+
+  const endRaw = minutesOf(s.end);
+  const tourSpan = endRaw != null ? canonicalAfter(endRaw, anchor) - anchor : 510;
+  // Standard USPS lunch occurs ~6 hours after BT (or mid-tour if scheduled span is shorter than 6.5h)
+  const offset = tourSpan >= 360 + configuredMin ? 360 : Math.max(0, Math.round((tourSpan - configuredMin) / 2));
+  return {
+    lunchMinutes: configuredMin,
+    configuredMin,
+    tourStart: anchor,
+    tourEnd: anchor + tourSpan,
+    tourSpan,
+    windowStart: anchor + offset,
+    windowEnd: anchor + offset + configuredMin,
+    source: s.source
+  };
+}
+
+/**
+ * Computes net timed leave hours with accurate scheduled-lunch handling & optional manual override.
+ * mode: 'auto' (deducts lunch when span crosses expected lunch window or covers full tour / >6h),
+ *       'deduct' (explicitly deduct lunchMinutes),
+ *       'none' (do not deduct lunch).
+ */
+function calcTimedLeaveHours(date, fromClock, thruClock, { mode = 'auto', lunchMinutesOverride = null, manualHours = null } = {}) {
+  const rawFrom = minutesOf(fromClock);
+  const rawThru = minutesOf(thruClock);
+  if (rawFrom == null || rawThru == null) return null;
+
+  const info = expectedLunchWindowForDate(date);
+  const anchor = info.tourStart ?? rawFrom;
+  const start = canonicalNear(rawFrom, anchor);
+  const end = canonicalAfter(rawThru, start);
+  const rawSpanMinutes = Math.max(0, end - start);
+
+  const baseLunch = lunchMinutesOverride != null && lunchMinutesOverride !== ''
+    ? Math.max(0, Number(lunchMinutesOverride))
+    : info.lunchMinutes;
+
+  let autoDeductMinutes = 0;
+  if (baseLunch > 0) {
+    if (info.tourSpan != null && rawSpanMinutes >= info.tourSpan - 1) {
+      // Covers full tour span (e.g. BT 05:00 to ET 13:30 = 8.5h -> deduct 30m lunch -> 8.00h)
+      autoDeductMinutes = Math.min(rawSpanMinutes, baseLunch);
+    } else if (info.windowStart != null && info.windowEnd != null) {
+      const ov = overlap(start, end, info.windowStart, info.windowEnd);
+      if (ov > 0.5) {
+        autoDeductMinutes = Math.min(rawSpanMinutes, Math.min(baseLunch, ov));
+      } else if (rawSpanMinutes > 360) {
+        autoDeductMinutes = Math.min(rawSpanMinutes, baseLunch);
+      }
+    } else if (rawSpanMinutes > 360) {
+      autoDeductMinutes = Math.min(rawSpanMinutes, baseLunch);
+    }
+  }
+
+  let deductedLunchMinutes = 0;
+  if (mode === 'deduct') {
+    deductedLunchMinutes = Math.min(rawSpanMinutes, baseLunch);
+  } else if (mode === 'none') {
+    deductedLunchMinutes = 0;
+  } else {
+    deductedLunchMinutes = autoDeductMinutes;
+  }
+
+  const netMinutes = Math.max(0, rawSpanMinutes - deductedLunchMinutes);
+  const calculatedHours = Math.round((netMinutes / 60) * 100) / 100;
+  const hasManual = manualHours != null && String(manualHours).trim() !== '' && isFinite(Number(manualHours));
+  const finalHours = hasManual ? Math.max(0, Number(manualHours)) : calculatedHours;
+
+  return {
+    rawSpanMinutes,
+    configuredLunchMinutes: info.lunchMinutes,
+    autoDeductMinutes,
+    deductedLunchMinutes,
+    netMinutes,
+    calculatedHours,
+    finalHours,
+    isManualOverride: hasManual,
+    lunchSource: info.source
+  };
+}
+
+/**
+ * Formats the employee's regular scheduled N/S days (e.g. "Sat/Sun" or "Sun/Wed") for PS Form 3971.
+ */
+function regularNsDaysLabel() {
+  const order = [6, 0, 1, 2, 3, 4, 5];
+  const abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const ns = order.filter(i => weeklyScheduleForDay(i).isNonScheduled).map(i => abbr[i]);
+  return ns.length ? ns.join('/') : 'None';
+}
+
+function completedLeavePeriods(asOf = todayIso()) {
+  const start = state.settings.leaveYearStart;
+  const end = state.settings.leaveYearEnd || isoDate(addDays(parseDate(start), 363));
+  if (!start || asOf < start) return 0;
+  const capped = asOf > end ? end : asOf;
+  return Math.max(0, Math.min(26, Math.floor((dateDiff(capped, start) + 1) / 14)));
+}
+
+function computeLeaveSummary(asOf = todayIso()) {
+  const periods = completedLeavePeriods(asOf);
+  const alEarned = periods * Number(state.settings.alRate || 0) + (periods >= 26 ? Number(state.settings.alBonus || 0) : 0);
+  const slEarned = periods * Number(state.settings.slRate || 0);
+  const after = state.settings.balanceDate || state.settings.leaveYearStart;
+  const app = state.leaves.filter(l => l.date > after && l.date <= asOf);
+  const appAlUsed = app.filter(l => leaveCharge(l) === 'annual').reduce((s, l) => s + Number(l.hours || 0), 0);
+  const appSlUsed = app.filter(l => leaveCharge(l) === 'sick').reduce((s, l) => s + Number(l.hours || 0), 0);
+  const alUsed = Number(state.settings.baselineAlUsed || 0) + appAlUsed;
+  const slUsed = Number(state.settings.baselineSlUsed || 0) + appSlUsed;
+  const fmlaUsed = state.leaves.filter(l => l.date <= asOf && String(leaveProtection(l)).startsWith('fmla')).reduce((s, l) => s + Number(l.hours || 0), 0);
+  const holidayCredits = state.holidays.filter(h => h.exchange && h.observed <= asOf).reduce((s, h) => s + Number(h.credit || 0), 0);
+  const alEarnedBalance = Number(state.settings.openingAl || 0) + alEarned - alUsed + holidayCredits;
+  const alAdvancedRemaining = Math.max(0, Number(state.settings.advancedAl || 0) - alEarned);
+  const alAvailable = alEarnedBalance + alAdvancedRemaining;
+  const slBalance = Number(state.settings.openingSl || 0) + slEarned - slUsed;
+  return {
+    asOf, periods, alEarned, slEarned, alUsed, slUsed,
+    alEarnedBalance, alAdvancedRemaining, alAvailable, slBalance, fmlaUsed, holidayCredits
+  };
+}
+
+function latestProjectionDate() {
+  let d = todayIso();
+  for (const l of state.leaves) if (l.date > d) d = l.date;
+  for (const h of state.holidays) if (h.exchange && h.observed > d) d = h.observed;
+  return d;
+}
+
+/* Federal / USPS Holidays */
+function nthWeekday(year, month, weekday, n) {
+  const first = new Date(year, month, 1, 12);
+  const day = 1 + mod(weekday - first.getDay(), 7) + (n - 1) * 7;
+  return new Date(year, month, day, 12);
+}
+
+function lastWeekday(year, month, weekday) {
+  const last = new Date(year, month + 1, 0, 12);
+  return new Date(year, month, last.getDate() - mod(last.getDay() - weekday, 7), 12);
+}
+
+function observedForMonFri(d) {
+  if (d.getDay() === 6) return addDays(d, -1);
+  if (d.getDay() === 0) return addDays(d, 1);
+  return d;
+}
+
+function uspsHolidays(year) {
+  const raw = [
+    ["New Year's Day", new Date(year, 0, 1, 12)],
+    ['Martin Luther King Jr. Day', nthWeekday(year, 0, 1, 3)],
+    ["Washington's Birthday", nthWeekday(year, 1, 1, 3)],
+    ['Memorial Day', lastWeekday(year, 4, 1)],
+    ['Juneteenth National Independence Day', new Date(year, 5, 19, 12)],
+    ['Independence Day', new Date(year, 6, 4, 12)],
+    ['Labor Day', nthWeekday(year, 8, 1, 1)],
+    ['Columbus Day', nthWeekday(year, 9, 1, 2)],
+    ['Veterans Day', new Date(year, 10, 11, 12)],
+    ['Thanksgiving Day', nthWeekday(year, 10, 4, 4)],
+    ['Christmas Day', new Date(year, 11, 25, 12)]
+  ];
+  return raw.map(([name, d]) => ({
+    name,
+    actual: isoDate(d),
+    observed: isoDate(observedForMonFri(d)),
+    builtIn: true
+  }));
+}
+
+function holidayForDate(date) {
+  const y = parseDate(date).getFullYear();
+  const custom = state.holidays.find(h => h.actual === date || h.observed === date);
+  if (custom) return custom;
+  for (let yr = y - 1; yr <= y + 1; yr++) {
+    const found = uspsHolidays(yr).find(h => h.actual === date || h.observed === date);
+    if (found) return found;
+  }
+  return null;
+}
+
+/* Profile & EIN Privacy Helpers */
+function maskEin(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!digits) return '--';
+  return digits.length <= 4 ? '*'.repeat(digits.length) : '*'.repeat(Math.max(3, digits.length - 4)) + digits.slice(-4);
+}
+
+function scheduleSummaryText() {
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return [6, 0, 1, 2, 3, 4, 5].map(i => {
+    const s = weeklyScheduleForDay(i);
+    return s.isNonScheduled ? null : `${names[i]} ${formatClockShort(s.start)}-${formatClockShort(s.end)} (${s.lunchMinutes}m)`;
+  }).filter(Boolean).join('; ') || 'No regular workdays saved';
+}
+
+/* Pure Web File Download & Native Share Helpers (Works on Android WebAPK, iOS PWA, Desktop) */
+async function downloadBytes(name, bytes, mime = 'application/octet-stream') {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: mime });
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 6000);
+    return true;
+  } catch (err) {
+    console.error('downloadBytes failed:', err);
+    return false;
+  }
+}
+
+async function downloadText(name, text, mime = 'text/plain') {
+  const bytes = new TextEncoder().encode(String(text ?? ''));
+  return downloadBytes(name, bytes, mime);
+}
+
+async function shareOrDownloadFile(name, bytes, mime, title = 'TourClicks Export') {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: mime });
+  const file = new File([blob], name, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return { ok: true, method: 'shared' };
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { ok: false, method: 'canceled' };
+    }
+  }
+  const ok = await downloadBytes(name, blob, mime);
+  return { ok, method: 'downloaded' };
+}

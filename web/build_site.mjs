@@ -1,0 +1,72 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const WEB = path.join(ROOT, 'web');
+const OUT = path.join(ROOT, '_site');
+
+const REQUIRED = [
+  'index.html',
+  'manifest.webmanifest',
+  'sw.js',
+  'css/theme.css',
+  'js/core.js',
+  'js/ps1260-streams.js',
+  'js/pdf.js',
+  'js/ocr.js',
+  'js/app.js',
+  'assets/ps3971-template.webp',
+  'icons/tourclicks-icon.png',
+  'icons/tourclicks-icon-512.png'
+];
+
+for (const rel of REQUIRED) {
+  const full = path.join(WEB, rel);
+  if (!fs.existsSync(full)) {
+    throw new Error(`Missing required PWA source file: web/${rel}`);
+  }
+}
+
+if (fs.existsSync(OUT)) {
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
+
+const hash = crypto.createHash('sha256');
+for (const rel of REQUIRED) {
+  const src = path.join(WEB, rel);
+  const dst = path.join(OUT, rel);
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  const bytes = fs.readFileSync(src);
+  hash.update(rel);
+  hash.update(bytes);
+  fs.writeFileSync(dst, bytes);
+}
+
+const sha256 = hash.digest('hex');
+const cacheName = `tourclicks-pwa-v2.0.0-${sha256.slice(0, 10)}`;
+let swText = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
+swText = swText.replace(/const CACHE_NAME = ['"][^'"]+['"];/, `const CACHE_NAME = '${cacheName}';`);
+fs.writeFileSync(path.join(OUT, 'sw.js'), swText, 'utf8');
+
+const buildInfo = {
+  web_version: '2.0.0',
+  architecture: 'pure-pwa-webapk',
+  cache_name: cacheName,
+  bundle_sha256: sha256,
+  themes: ['dark (Carbon & Sky)', 'light (Postal Cobalt)'],
+  features: [
+    'Action-first Today punch grid',
+    'Calculator menu tab next to Today',
+    'Postal Week (Sat-Fri) 40h OT / 56h Penalty OT tracker',
+    'Timed Partial-Day Leave & Chronological Day Ribbon',
+    'Pure-JS PS Form 3971 live canvas preview & binary PDF export',
+    'Pure-JS Multi-page Timecard & Leave PDF export',
+    'On-device WebAssembly Screenshot OCR & LiteBlue comparison'
+  ]
+};
+
+fs.writeFileSync(path.join(OUT, 'build-info.json'), JSON.stringify(buildInfo, null, 2) + '\n', 'utf8');
+console.log(JSON.stringify(buildInfo, null, 2));

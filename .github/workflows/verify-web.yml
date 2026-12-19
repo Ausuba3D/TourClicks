@@ -30,9 +30,20 @@ jobs:
           test -f _site/index.html
           test -f _site/manifest.webmanifest
           test -f _site/sw.js
-          test -f _site/browser-compatibility.js
+          test -f _site/css/theme.css
+          test -f _site/js/core.js
+          test -f _site/js/ps1260-streams.js
+          test -f _site/js/pdf.js
+          test -f _site/js/ocr.js
+          test -f _site/js/app.js
+          test -f _site/assets/ps3971-template.webp
           test -f _site/icons/tourclicks-icon.png
-          node --check _site/browser-compatibility.js
+          test -f _site/icons/tourclicks-icon-512.png
+          node --check _site/js/core.js
+          node --check _site/js/ps1260-streams.js
+          node --check _site/js/pdf.js
+          node --check _site/js/ocr.js
+          node --check _site/js/app.js
           node --check _site/sw.js
           python -m json.tool _site/manifest.webmanifest >/dev/null
           python -m json.tool _site/build-info.json >/dev/null
@@ -46,6 +57,6 @@ jobs:
       - name: Upload verified PWA
         uses: actions/upload-artifact@v4
         with:
-          name: tourclicks-web-1.0.0
+          name: tourclicks-pwa-2.0.0
           path: _site/
           if-no-files-found: error

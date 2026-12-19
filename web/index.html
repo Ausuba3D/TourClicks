@@ -1,0 +1,1320 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" id="metaThemeColor" content="#121215" />
+  <meta name="description" content="TourClicks — Local-first USPS work time, leave, FMLA, PS Form 3971, notes, pay periods, OCR comparison, and calculators." />
+  <meta name="app-version" content="2.0.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TourClicks" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/tourclicks-icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/tourclicks-icon.png" />
+  <title>TourClicks</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('tourclicks-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+        var meta = document.getElementById('metaThemeColor');
+        if (meta) meta.setAttribute('content', saved === 'light' ? '#0F172A' : '#121215');
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/theme.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="topline">
+      <img alt="TourClicks icon" class="app-logo" src="icons/tourclicks-icon.png" />
+      <div class="brand-block">
+        <div class="brand-title-row">
+          <h1>TourClicks</h1>
+          <span class="pp-badge-header tabular" id="headerPpBadge">PP01-WK1</span>
+        </div>
+        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.0.0</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="header-timer-pill tabular hidden no-print" id="headerTimerPill" title="Jump to active timer">
+          <span class="pulse-dot"></span>
+          <span id="headerTimerText">00:00:00</span>
+        </button>
+        <div class="sync-pill" id="saveStatus">Saved locally</div>
+        <button type="button" class="header-icon-btn no-print" id="themeToggleBtn" title="Switch Carbon &amp; Sky / Postal Cobalt theme" aria-label="Toggle theme">
+          <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button type="button" class="header-icon-btn no-print" id="settingsNavBtn" data-view="settings" title="Settings &amp; Backup" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+        <button type="button" class="header-icon-btn no-print" id="supportButton" title="Support and About" aria-label="Support and About">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="primary-nav no-print" id="nav" aria-label="Primary navigation">
+    <div class="nav-inner">
+      <button type="button" class="nav-btn active" data-view="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <polyline points="12 7 12 12 15.5 14"></polyline>
+        </svg>
+        <span>Today</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="calculator">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+          <line x1="8" y1="6" x2="16" y2="6"></line>
+          <line x1="8" y1="11" x2="10" y2="11"></line>
+          <line x1="14" y1="11" x2="16" y2="11"></line>
+          <line x1="8" y1="15" x2="10" y2="15"></line>
+          <line x1="14" y1="15" x2="16" y2="15"></line>
+          <line x1="8" y1="19" x2="16" y2="19"></line>
+        </svg>
+        <span>Calculator</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="calendar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span>Calendar</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="timelineView">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="8" y1="13" x2="16" y2="13"></line>
+          <line x1="8" y1="17" x2="13" y2="17"></line>
+        </svg>
+        <span>Timeline</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="leave">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 11l3 3L22 4"></path>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+        <span>Leave</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+        </svg>
+        <span>Reports</span>
+      </button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Dismissible Install / Durable Storage Banner -->
+    <section class="pwa-banner no-print hidden" id="pwaBanner">
+      <div class="pwa-banner-body">
+        <div class="pwa-banner-title">Install TourClicks WebAPK &amp; Offline Mode</div>
+        <div class="pwa-banner-text">Records stay 100% local on this device and work offline. Install to your Home Screen for standalone fullscreen mode, and export JSON backups regularly.</div>
+        <div class="pwa-banner-actions">
+          <button type="button" class="btn small" id="pwaInstallBtn">Install App</button>
+          <button type="button" class="btn small secondary" id="requestPersistentStorage">Enable durable storage</button>
+          <button type="button" class="btn small outline" id="dismissPwaBanner">Got it</button>
+        </div>
+        <div class="smalltext muted" id="webStorageStatus" style="margin-top:5px"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 1. TODAY VIEW ==================== -->
+    <section class="view active" id="today">
+      <div id="dashboardAlerts"></div>
+      <div class="grid">
+        <div class="card span-12">
+          <div class="today-top-bar">
+            <div>
+              <h2>Daily timecard</h2>
+              <div class="muted smalltext tabular" id="dayPayPeriod"></div>
+            </div>
+            <div class="date-nav-group no-print">
+              <button type="button" class="btn small secondary" id="prevDayBtn" aria-label="Previous day">←</button>
+              <input id="workDate" type="date" aria-label="Selected work date" />
+              <button type="button" class="btn small secondary" id="nextDayBtn" aria-label="Next day">→</button>
+              <button type="button" class="btn small outline" id="jumpTodayBtn">Today</button>
+              <button type="button" class="btn small secondary" id="openToday1260Btn" title="Generate fillable PS Form 1260 for this date">PS Form 1260</button>
+            </div>
+          </div>
+
+          <!-- Hero Next-Punch Action Bar -->
+          <div class="hero-punch-bar no-print" id="heroPunchBar">
+            <div>
+              <div class="hero-punch-eyebrow" id="heroPunchEyebrow">Next Ring · Begin Tour</div>
+              <div class="hero-punch-status tabular" id="heroPunchStatus">Scheduled workday</div>
+            </div>
+            <button type="button" class="btn hero-stamp-btn" id="heroStampBtn">Stamp BT Now</button>
+          </div>
+
+          <!-- Always-Visible 4-Ring Grid (BT, OL, IL, ET) -->
+          <div class="punch-grid">
+            <div class="punch-card" data-punch="beginTour">
+              <div class="punch-card-head">
+                <span class="punch-badge-wrap"><span class="punch-code">BT</span> Begin Tour</span>
+                <button type="button" class="stamp-mini-btn no-print" data-now="beginTour">Stamp now</button>
+              </div>
+              <div class="time-pair">
+                <div>
+                  <label for="beginTour">Regular clock</label>
+                  <input id="beginTour" inputmode="text" placeholder="5:00 AM" type="text" />
+                </div>
+                <div>
+                  <label for="beginTourUspsInput">USPS time</label>
+                  <input id="beginTourUspsInput" inputmode="decimal" placeholder="05.00" type="text" />
+                </div>
+              </div>
+            </div>
+
+            <div class="punch-card" data-punch="outLunch">
+              <div class="punch-card-head">
+                <span class="punch-badge-wrap"><span class="punch-code">OL</span> Out Lunch</span>
+                <button type="button" class="stamp-mini-btn no-print" data-now="outLunch">Stamp now</button>
+              </div>
+              <div class="time-pair">
+                <div>
+                  <label for="outLunch">Regular clock</label>
+                  <input id="outLunch" inputmode="text" placeholder="11:30 AM" type="text" />
+                </div>
+                <div>
+                  <label for="outLunchUspsInput">USPS time</label>
+                  <input id="outLunchUspsInput" inputmode="decimal" placeholder="11.50" type="text" />
+                </div>
+              </div>
+            </div>
+
+            <div class="punch-card" data-punch="inLunch">
+              <div class="punch-card-head">
+                <span class="punch-badge-wrap"><span class="punch-code">IL</span> In Lunch</span>
+                <button type="button" class="stamp-mini-btn no-print" data-now="inLunch">Stamp now</button>
+              </div>
+              <div class="time-pair">
+                <div>
+                  <label for="inLunch">Regular clock</label>
+                  <input id="inLunch" inputmode="text" placeholder="12:00 PM" type="text" />
+                </div>
+                <div>
+                  <label for="inLunchUspsInput">USPS time</label>
+                  <input id="inLunchUspsInput" inputmode="decimal" placeholder="12.00" type="text" />
+                </div>
+              </div>
+            </div>
+
+            <div class="punch-card" data-punch="endTour">
+              <div class="punch-card-head">
+                <span class="punch-badge-wrap"><span class="punch-code">ET</span> End Tour</span>
+                <button type="button" class="stamp-mini-btn no-print" data-now="endTour">Stamp now</button>
+              </div>
+              <div class="time-pair">
+                <div>
+                  <label for="endTour">Regular clock</label>
+                  <input id="endTour" inputmode="text" placeholder="1:30 PM" type="text" />
+                </div>
+                <div>
+                  <label for="endTourUspsInput">USPS time</label>
+                  <input id="endTourUspsInput" inputmode="decimal" placeholder="13.50" type="text" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Postal Week (Sat-Fri) 40h OT / 56h Penalty OT Rollup -->
+          <div class="week-tracker-card" id="weekTrackerCard"></div>
+
+          <!-- 8 Balanced Daily Metrics -->
+          <div class="metric-grid">
+            <div class="metric"><span>Worked</span><strong id="workedMetric">--</strong><small class="metric-sub mono" id="workedMetricSub"></small></div>
+            <div class="metric"><span>Lunch</span><strong id="lunchMetric">--</strong><small class="metric-sub mono" id="lunchMetricSub"></small></div>
+            <div class="metric"><span>Start variance</span><strong id="lateMetric">--</strong><small class="metric-sub mono" id="lateMetricSub"></small></div>
+            <div class="metric" id="totalLeaveMetric"><span>Total leave</span><strong id="totalLeaveMetricValue">0.00 h</strong><small class="metric-sub mono" id="totalLeaveMetricSub"></small></div>
+            <div class="metric"><span>Straight time</span><strong id="straightMetric">--</strong></div>
+            <div class="metric"><span>Overtime</span><strong id="otMetric">--</strong></div>
+            <div class="metric"><span>Penalty OT</span><strong id="penaltyMetric">--</strong></div>
+            <div class="metric"><span>Night differential</span><strong id="nightMetric">--</strong></div>
+          </div>
+
+          <!-- Chronological Day Ribbon -->
+          <div id="dailyTimeGlance"></div>
+
+          <!-- Collapsible Schedule & Status Editor -->
+          <details class="collapsible-box Today-sub-accordion" id="todayScheduleEditor">
+            <summary>
+              <span>Schedule &amp; day status</span>
+              <span class="settings-summary tabular" id="todayScheduleCompact">Tap to edit</span>
+            </summary>
+            <div class="accordion-body">
+              <div id="todayScheduleSummary" style="margin-bottom:10px"></div>
+              <div class="row">
+                <div class="field"><label for="schedStart">Scheduled Begin Tour</label><input id="schedStart" inputmode="text" placeholder="5:00 AM or 05:00" type="text" /></div>
+                <div class="field"><label for="schedEnd">Scheduled End Tour</label><input id="schedEnd" inputmode="text" placeholder="1:30 PM or 13:30" type="text" /></div>
+                <div class="field small"><label for="dayLunch">Scheduled lunch (min)</label><input id="dayLunch" inputmode="numeric" min="0" max="180" step="1" type="number" /></div>
+                <div class="field"><label for="dayStatus">Day status</label>
+                  <select id="dayStatus">
+                    <option value="work">Scheduled workday</option>
+                    <option value="off">Nonscheduled day</option>
+                    <option value="training">Training schedule</option>
+                    <option value="changed">Changed schedule</option>
+                  </select>
+                </div>
+                <button type="button" class="btn secondary no-print" id="resetSchedule">Use weekly schedule</button>
+              </div>
+            </div>
+          </details>
+
+          <!-- Collapsible Premium Hours Override -->
+          <details class="collapsible-box Today-sub-accordion" id="todayPremiumAccordion">
+            <summary>
+              <span>Manual premium hours override</span>
+              <span class="settings-summary" id="premiumOverrideSummary">Automatic</span>
+            </summary>
+            <div class="accordion-body">
+              <label class="inline-check"><input id="premiumOverride" type="checkbox" /> Manually override calculated daily premium hours</label>
+              <div class="row" style="margin-top:8px">
+                <div class="field"><label for="regularOt">Overtime hours</label><input id="regularOt" min="0" placeholder="0.00" step="0.01" type="number" /></div>
+                <div class="field"><label for="penaltyOt">Penalty overtime hours</label><input id="penaltyOt" min="0" placeholder="0.00" step="0.01" type="number" /></div>
+                <div class="field"><label for="nightHours">Night differential hours</label><input id="nightHours" min="0" placeholder="0.00" step="0.01" type="number" /></div>
+              </div>
+              <div class="footer-note">On a scheduled day, hours over 8 are overtime and eligible hours over 10 are penalty overtime. On a nonscheduled day, the first 8 worked hours are overtime and eligible hours after 8 are penalty overtime. The Postal Week tracker above also monitors weekly 40-hour OT and 56-hour Penalty OT thresholds.</div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Live Tour & Lunch Timers -->
+        <div class="card span-12" id="timerPanel">
+          <div class="row between" style="margin-bottom:10px">
+            <div>
+              <h2>Live timers</h2>
+              <div class="section-sub">Timestamp-backed timers keep exact elapsed time even if the browser closes. They never overwrite BT, OL, IL, or ET automatically.</div>
+            </div>
+            <span class="tag">Persistent PWA</span>
+          </div>
+          <div class="timer-grid">
+            <div class="timer-card" id="tourTimerCard">
+              <div class="timer-label">Tour timer</div>
+              <div class="timer-display mono" id="tourTimerDisplay">00:00:00</div>
+              <div class="timer-actions">
+                <button type="button" class="btn small" data-timer="tour" data-action="start">Start</button>
+                <button type="button" class="btn small secondary" data-timer="tour" data-action="stop">Pause</button>
+                <button type="button" class="btn small outline" data-timer="tour" data-action="reset">Reset</button>
+              </div>
+              <div class="timer-status" id="tourTimerStatus">Stopped</div>
+            </div>
+            <div class="timer-card" id="lunchTimerCard">
+              <div class="timer-label">Lunch timer</div>
+              <div class="timer-display mono" id="lunchTimerDisplay">00:00:00</div>
+              <div class="timer-actions">
+                <button type="button" class="btn small" data-timer="lunch" data-action="start">Start</button>
+                <button type="button" class="btn small secondary" data-timer="lunch" data-action="stop">Pause</button>
+                <button type="button" class="btn small outline" data-timer="lunch" data-action="reset">Reset</button>
+              </div>
+              <div class="timer-status" id="lunchTimerStatus">Stopped</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. CALCULATOR VIEW (Right Next to Today!) ==================== -->
+    <section class="view" id="calculator">
+      <div class="grid">
+        <div class="card span-6">
+          <h2>USPS hundredths to regular clock time</h2>
+          <div class="field">
+            <label for="uspsInput">USPS time</label>
+            <input id="uspsInput" inputmode="decimal" placeholder="05.31" type="text" />
+          </div>
+          <div class="calc-result mono" id="uspsResult">--:--:--</div>
+          <div class="footer-note">One USPS hundredth equals 36 seconds.</div>
+        </div>
+
+        <div class="card span-6">
+          <h2>Regular clock time to USPS hundredths</h2>
+          <div class="field">
+            <label for="clockInput">Clock time — type directly</label>
+            <input id="clockInput" inputmode="text" placeholder="5:18:36 AM, 05:18:36, or 0518" type="text" />
+          </div>
+          <div class="calc-result mono" id="clockResult">--</div>
+          <div class="footer-note">Rounded to the nearest hundredth (maximum rounding difference is 18 seconds).</div>
+        </div>
+
+        <div class="card span-12">
+          <h2>Late, lunch, and makeup calculator</h2>
+          <div class="calc-source-panel">
+            <div>
+              <b id="calcSourceInfo">No daily record loaded.</b>
+              <div class="smalltext muted">Load any saved day as a starting point. Calculator edits never alter your saved timecard.</div>
+            </div>
+            <div class="calc-source-actions">
+              <button type="button" class="btn small" id="useSelectedDayCalc">Load Today tab date</button>
+              <input id="calcSourceDate" type="date" aria-label="Calculator source date" style="width:auto;min-height:34px;padding:5px 9px" />
+              <button type="button" class="btn small outline" id="clearCalcInputs">Clear</button>
+            </div>
+          </div>
+          <div class="field small" style="margin-bottom:10px">
+            <label for="calcFormat">Input format</label>
+            <select id="calcFormat">
+              <option value="clock">Regular clock time</option>
+              <option value="usps">USPS hundredths</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="field"><label for="calcSchedStart">Scheduled Begin Tour</label><input id="calcSchedStart" inputmode="text" type="text" value="5:00 AM" /></div>
+            <div class="field"><label for="calcActualStart">Actual Begin Tour</label><input id="calcActualStart" inputmode="text" type="text" /></div>
+            <div class="field"><label for="calcSchedEnd">Scheduled End Tour</label><input id="calcSchedEnd" inputmode="text" type="text" value="1:30 PM" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="calcNormalLunch">Normal lunch (min)</label><input id="calcNormalLunch" type="number" value="30" /></div>
+            <div class="field"><label for="calcOutLunch">Out Lunch</label><input id="calcOutLunch" inputmode="text" type="text" /></div>
+            <div class="field"><label for="calcInLunch">In Lunch</label><input id="calcInLunch" inputmode="text" type="text" /></div>
+          </div>
+          <div class="metric-grid">
+            <div class="metric"><span>Start variance</span><strong id="calcLate">--</strong><small class="metric-sub mono" id="calcLateSub"></small></div>
+            <div class="metric"><span>Lunch used</span><strong id="calcLunchUsed">--</strong><small class="metric-sub mono" id="calcLunchUsedSub"></small></div>
+            <div class="metric"><span>Recovered at lunch</span><strong id="calcRecovered">0 hr 00 min</strong><small class="metric-sub mono" id="calcRecoveredSub">0.00 hr · 0 min</small></div>
+            <div class="metric"><span>Makeup balance</span><strong id="calcRemaining">--</strong><small class="metric-sub mono" id="calcRemainingSub"></small></div>
+            <div class="metric"><span>Standard ET</span><strong id="calcStandardEnd">--</strong></div>
+            <div class="metric"><span>Personal offset ET</span><strong id="calcEnd">--</strong></div>
+            <div class="metric"><span>Adjusted USPS punch</span><strong id="calcEndUsps">--</strong></div>
+          </div>
+          <div class="footer-note">Keeps standard schedule rules separate from personal makeup arithmetic. Short lunches, makeup time, schedule changes, and any alternate ET require appropriate approval or instruction.</div>
+        </div>
+
+        <div class="card span-12" id="partialLeaveCalculator">
+          <h2>Partial leave interval calculator</h2>
+          <div class="section-sub">Calculate a timed partial-day leave interval with scheduled lunch handling and send it directly to Leave &amp; PS Form 3971.</div>
+          <div class="partial-time-row" style="margin-top:10px">
+            <div>
+              <label>From</label>
+              <div class="partial-time-pair">
+                <div><label for="calcLeaveFromClock">Regular clock</label><input id="calcLeaveFromClock" inputmode="text" placeholder="9:30 AM" /></div>
+                <div><label for="calcLeaveFromUsps">USPS time</label><input id="calcLeaveFromUsps" inputmode="decimal" placeholder="09.50" /></div>
+              </div>
+            </div>
+            <div>
+              <label>Thru</label>
+              <div class="partial-time-pair">
+                <div><label for="calcLeaveThruClock">Regular clock</label><input id="calcLeaveThruClock" inputmode="text" placeholder="1:30 PM" /></div>
+                <div><label for="calcLeaveThruUsps">USPS time</label><input id="calcLeaveThruUsps" inputmode="decimal" placeholder="13.50" /></div>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <div class="field small">
+              <label for="calcLeaveLunchMode">Lunch handling</label>
+              <select id="calcLeaveLunchMode">
+                <option value="auto" selected>Auto-deduct when crossing lunch</option>
+                <option value="deduct">Deduct scheduled lunch</option>
+                <option value="none">No lunch deduction</option>
+              </select>
+            </div>
+            <div class="field tiny">
+              <label for="calcLeaveLunchMin">Lunch (min)</label>
+              <input id="calcLeaveLunchMin" type="number" min="0" max="180" step="1" value="30" />
+            </div>
+          </div>
+          <div class="calc-result mono" id="calcPartialLeaveHours">--</div>
+          <div class="smalltext muted mono" id="calcPartialLeaveSub" style="margin-top:3px"></div>
+          <div style="margin-top:10px">
+            <button type="button" class="btn secondary" id="copyPartialLeaveToEntry">Use in Leave &amp; 3971</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. CALENDAR VIEW ==================== -->
+    <section class="view" id="calendar">
+      <div class="card">
+        <div class="calendar-head">
+          <button type="button" class="btn small secondary no-print" id="prevMonth">← Previous</button>
+          <h2 id="calendarTitle" style="margin:0"></h2>
+          <button type="button" class="btn small secondary no-print" id="nextMonth">Next →</button>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <div class="calendar-legend">
+          <span><i class="legend-swatch legend-gold"></i>Alternating pay period</span>
+          <span><i class="legend-swatch legend-holiday"></i>Holiday / designated</span>
+          <span><i class="legend-swatch legend-payday"></i>Pay day</span>
+          <span><i class="dot work"></i> Worked</span>
+          <span><i class="dot late"></i> Late</span>
+          <span><i class="dot leave"></i> Leave</span>
+          <span><i class="dot fmla"></i> FMLA / renewal</span>
+          <span><i class="dot note"></i> Note / attachment</span>
+        </div>
+        <div class="footer-note">Displays Sunday through Saturday. USPS pay periods begin on Saturday and end on Friday; a PP badge marks the first Saturday of each pay period.</div>
+
+        <div class="upcoming-holidays" id="upcomingHolidays">
+          <div class="row between">
+            <h3 style="margin:0">Upcoming USPS holidays</h3>
+            <span class="smalltext muted">Standard federal observed dates</span>
+          </div>
+          <div class="holiday-upcoming-list" id="upcomingHolidayList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. TIMELINE VIEW ==================== -->
+    <section class="view" id="timelineView">
+      <div class="card" style="margin-bottom:14px">
+        <div class="row between">
+          <div>
+            <h2>Timeline</h2>
+            <div class="section-sub">Timestamped notes, instructions, equipment issues, safety observations, and photo evidence.</div>
+          </div>
+          <div class="field small">
+            <label for="timelineDate">Jump to date</label>
+            <input id="timelineDate" type="date" />
+          </div>
+        </div>
+        <div class="date-strip" id="timelineDateStrip" aria-label="Timeline dates"></div>
+      </div>
+
+      <div class="grid">
+        <div class="card span-5">
+          <h2>Add timeline entry</h2>
+          <div class="row between" style="margin-bottom:5px">
+            <span class="smalltext" id="entryTimeLabel" style="font-weight:700;color:var(--muted)">Entry time (live)</span>
+            <button type="button" class="btn small secondary" id="entryTimeNowBtn" style="min-height:28px;padding:3px 10px" title="Resume live current time">Now</button>
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1.25;min-width:162px">
+              <label for="entryTime">Clock (HH:MM)</label>
+              <div class="time-picker-wrap">
+                <input id="entryTime" type="time" step="60" />
+                <button type="button" class="time-picker-icon-btn" id="entryTimePickerBtn" title="Pick time" aria-label="Open time picker">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="field" style="flex:0.95;min-width:118px">
+              <label for="entryTimeUsps">USPS time (100s)</label>
+              <input id="entryTimeUsps" class="mono" type="text" inputmode="decimal" autocomplete="off" placeholder="00.00" />
+            </div>
+          </div>
+          <div class="field" style="margin-top:8px"><label for="entryType">Category</label>
+            <select id="entryType">
+              <option>Work note</option>
+              <option>Instruction received</option>
+              <option>Equipment issue</option>
+              <option>Safety observation</option>
+              <option>Leave request</option>
+              <option>Schedule change</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label for="entryText">Note</label>
+            <textarea id="entryText" placeholder="What happened, where, and who was notified?"></textarea>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label>Photos / attachments</label>
+            <label class="file-drop-label" for="entryImages">
+              <span>+ Attach JPG, PNG, WebP, or GIF photos</span>
+            </label>
+            <input class="hidden" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" id="entryImages" multiple type="file" />
+            <div class="smalltext muted" id="entryImagesLabel" style="margin-top:5px">Images are compressed locally before storage.</div>
+          </div>
+          <button type="button" class="btn no-print" id="addEntry" style="margin-top:10px;width:100%">Add timestamped entry</button>
+        </div>
+
+        <div class="card span-7">
+          <div class="row between" style="margin-bottom:12px">
+            <h2 style="margin:0">Daily entries</h2>
+            <button type="button" class="btn small outline no-print" id="exportDay">Export day JSON</button>
+          </div>
+          <div class="release-timeline" id="timeline"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. LEAVE, FMLA & PS FORM 3971 VIEW ==================== -->
+    <section class="view" id="leave">
+      <div class="grid">
+        <div class="card span-7">
+          <h2>Leave request &amp; PS Form 3971</h2>
+          <div class="row">
+            <div class="field"><label for="leaveStart">Start date</label><input id="leaveStart" type="date" /></div>
+            <div class="field"><label for="leaveEnd">End date</label><input id="leaveEnd" type="date" /></div>
+            <div class="field"><label for="leaveDailyHours">Default hours / day</label><input id="leaveDailyHours" max="24" min="0" step="0.01" type="number" value="8" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="leaveReason">Reason</label>
+              <select id="leaveReason">
+                <option value="vacation">Vacation or personal</option>
+                <option value="own-illness">Own illness or medical</option>
+                <option value="dependent-care">Dependent care</option>
+                <option value="union-official">Union official business</option>
+                <option value="wounded-warrior">Wounded Warrior</option>
+                <option value="military">Military duty</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="field"><label for="leaveProtection">Protection or designation</label>
+              <select id="leaveProtection">
+                <option value="none">None</option>
+                <option value="fmla-own">FMLA — own condition</option>
+                <option value="fmla-dependent">FMLA — dependent care</option>
+                <option value="dependent-nonfmla">Dependent care — non-FMLA</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="leaveCharge">Charge hours to</label>
+              <select id="leaveCharge">
+                <option value="annual">Annual leave (55)</option>
+                <option value="sick">Sick leave (56)</option>
+                <option value="lwop">LWOP — Full / Part Day (60 / 59)</option>
+                <option value="lwop-sick">LWOP — In Lieu of Sick Leave (59/60)</option>
+                <option value="lwop-personal">LWOP — Personal Reasons (59/60)</option>
+                <option value="lwop-maternity">LWOP — Maternity (59/60)</option>
+                <option value="lwop-proffered">LWOP — Proffered (59/60)</option>
+                <option value="union-lwop">LWOP — Union Official (84)</option>
+                <option value="iod-owcp">LWOP — IOD/OWCP (49)</option>
+                <option value="military-lwop">LWOP — Military (44)</option>
+                <option value="holiday">Holiday — AL Leave Exchange (28)</option>
+                <option value="cop">COP — USPS (71)</option>
+                <option value="military">Military Leave (67)</option>
+                <option value="court-duty">Court Duty (61)</option>
+                <option value="blood-donor">Blood Donor (69)</option>
+                <option value="act-of-nature">Act of Nature (78)</option>
+                <option value="hq-admin">HQ Authorized Admin (79)</option>
+                <option value="voting">Voting Leave (85)</option>
+                <option value="donated">Donated Leave (45 / 46)</option>
+                <option value="relocation">Relocation (80)</option>
+                <option value="civil-defense">Civil Defense (77)</option>
+                <option value="civil-disorder">Civil Disorder (81)</option>
+                <option value="wounded-warrior">Wounded Warrior / Other Paid (86)</option>
+                <option value="admin">Other Paid Leave (86)</option>
+                <option value="awol">Absent Without Leave (24)</option>
+                <option value="other">Other (86)</option>
+                <option value="none">No leave hours — unavailable only</option>
+              </select>
+            </div>
+            <div class="field"><label for="leaveCase">Linked FMLA case</label><select id="leaveCase"><option value="">Not linked</option></select></div>
+            <div class="field">
+              <label for="leaveCode">USPS Leave Code (Card / Clock)</label>
+              <input id="leaveCode" placeholder="55 (05500)" value="55 (05500)" />
+              <div class="smalltext muted" id="leaveCodeHint" style="margin-top:3px">Annual</div>
+            </div>
+          </div>
+
+          <!-- Partial-Day Leave Interval & Lunch / Manual Hours Handling -->
+          <div class="partial-leave-panel" id="partialLeavePanel">
+            <h3 style="margin-top:0">Partial-day interval, lunch deduction &amp; manual override</h3>
+            <div class="partial-time-row">
+              <div>
+                <label>From</label>
+                <div class="partial-time-pair">
+                  <div><label for="leaveFromClock">Regular clock</label><input id="leaveFromClock" inputmode="text" placeholder="5:00 AM" /></div>
+                  <div><label for="leaveFromUsps">USPS time</label><input id="leaveFromUsps" inputmode="decimal" placeholder="05.00" /></div>
+                </div>
+              </div>
+              <div>
+                <label>Thru</label>
+                <div class="partial-time-pair">
+                  <div><label for="leaveThruClock">Regular clock</label><input id="leaveThruClock" inputmode="text" placeholder="1:30 PM" /></div>
+                  <div><label for="leaveThruUsps">USPS time</label><input id="leaveThruUsps" inputmode="decimal" placeholder="13.50" /></div>
+                </div>
+              </div>
+            </div>
+            <div class="leave-lunch-controls">
+              <div class="field">
+                <label for="leaveLunchMode">Scheduled lunch handling</label>
+                <select id="leaveLunchMode">
+                  <option value="auto" selected>Auto-deduct when crossing lunch / full tour</option>
+                  <option value="deduct">Always deduct lunch minutes</option>
+                  <option value="none">Do not deduct lunch</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="leaveLunchMinutes">Lunch baseline (min)</label>
+                <input id="leaveLunchMinutes" type="number" min="0" max="180" step="1" value="30" />
+              </div>
+              <div class="field">
+                <label for="leaveManualHours">Manual hours override</label>
+                <input id="leaveManualHours" type="number" min="0" max="24" step="0.01" placeholder="Auto" />
+              </div>
+            </div>
+            <div class="partial-leave-status" id="partialLeaveStatus">Leave From &amp; Thru blank for full/multi-day entries, or enter a timed span. Scheduled lunch is pulled automatically from your schedule.</div>
+          </div>
+
+          <label class="inline-check" style="margin-top:10px">
+            <input checked id="markOffUnavailable" type="checkbox" />
+            Mark nonscheduled days inside range as unavailable / on vacation (0 leave hours)
+          </label>
+          <div class="field" style="margin-top:6px">
+            <label for="leaveNote">Notes / PS Form 3971 Remarks</label>
+            <textarea id="leaveNote" placeholder="Approval number, request details, or non-medical remarks"></textarea>
+          </div>
+          <div class="row no-print" style="margin-top:10px">
+            <button type="button" class="btn secondary" id="previewLeave">Preview dates</button>
+            <button type="button" class="btn" id="addLeave">Save leave request</button>
+          </div>
+          <div id="leavePreview" style="margin-top:10px"></div>
+
+          <!-- PS Form 3971 Generator Panel -->
+          <div class="ps3971-panel" id="ps3971Panel">
+            <h3 style="margin-top:0">PS Form 3971 PDF Generator</h3>
+            <div class="smalltext muted">Preview, download, print, or share a filled employee-side PS Form 3971 PDF directly in your browser — 100% offline.</div>
+            <div id="ps3971Records" class="ps3971-record-list"></div>
+          </div>
+        </div>
+
+        <div class="card span-5">
+          <h2>FMLA case &amp; renewal alert</h2>
+          <div class="field"><label for="caseName">Case label</label><input id="caseName" placeholder="Dependent care — case 1" /></div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="caseType">Category</label><select id="caseType"><option value="own">Own condition</option><option value="dependent">Dependent care</option></select></div>
+            <div class="field"><label for="caseExpiry">Case expiration</label><input id="caseExpiry" type="date" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="caseReminder">Renewal warning (days)</label><input id="caseReminder" max="180" min="1" type="number" value="30" /></div>
+            <div class="field"><label for="caseReference">FMLA case number</label><input id="caseReference" placeholder="Optional" /></div>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label for="caseDetails">Approved frequency or details</label>
+            <textarea id="caseDetails" placeholder="Up to 2 days/month or 3 days/week, 8h each."></textarea>
+          </div>
+          <button type="button" class="btn no-print" id="addCase" style="margin-top:10px">Save FMLA case</button>
+          <div id="caseList" style="margin-top:12px"></div>
+        </div>
+
+        <div class="card span-12">
+          <h2>Holiday &amp; designated holiday record</h2>
+          <div class="row">
+            <div class="field"><label for="holidayActual">Actual holiday date</label><input id="holidayActual" type="date" /></div>
+            <div class="field"><label for="holidayObserved">Designated holiday date</label><input id="holidayObserved" type="date" /></div>
+            <div class="field"><label for="holidayName">Holiday name</label><input id="holidayName" placeholder="Independence Day" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label for="holidayWorked">Worked designated holiday?</label><select id="holidayWorked"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div class="field"><label for="holidayExchange">Elect AL instead of holiday pay?</label><select id="holidayExchange"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div class="field small"><label for="holidayCredit">AL credit (h)</label><input id="holidayCredit" max="8" min="0" step="0.01" type="number" value="8" /></div>
+            <div class="field tiny"><label for="holidayCode">Code</label><input id="holidayCode" value="106" /></div>
+          </div>
+          <div class="partial-leave-panel" style="margin-top:10px">
+            <h3 style="margin-top:0">Holiday assignment facts (optional)</h3>
+            <div class="row">
+              <div class="field"><label for="holidayAssignmentStatus">Assignment status</label>
+                <select id="holidayAssignmentStatus">
+                  <option value="not-reviewed">Not reviewed</option>
+                  <option value="volunteered">Volunteered</option>
+                  <option value="selected-volunteer">Selected as volunteer</option>
+                  <option value="requested-not-selected">Requested, not selected</option>
+                  <option value="forced">Forced / mandated</option>
+                  <option value="called-in">Called in</option>
+                </select>
+              </div>
+              <div class="field"><label for="holidayVolunteeredAt">Volunteered at</label><input id="holidayVolunteeredAt" type="datetime-local" /></div>
+              <div class="field"><label for="holidaySchedulePostedAt">Schedule posted at</label><input id="holidaySchedulePostedAt" type="datetime-local" /></div>
+              <div class="field"><label for="holidayNotifiedAt">Notified at</label><input id="holidayNotifiedAt" type="datetime-local" /></div>
+            </div>
+            <div class="field" style="margin-top:8px">
+              <label for="holidayAssignmentNotes">Assignment facts &amp; evidence</label>
+              <textarea id="holidayAssignmentNotes" placeholder="Posting location, volunteer list, pecking order, witnesses..."></textarea>
+            </div>
+          </div>
+          <button type="button" class="btn no-print" id="addHoliday" style="margin-top:10px">Save holiday record</button>
+          <div id="holidayList" style="margin-top:12px"></div>
+        </div>
+
+        <div class="card span-12">
+          <h2>Leave balances &amp; accrual estimate</h2>
+          <div id="leaveSummary"></div>
+          <div id="leaveEntries"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. REPORTS & OCR VIEW ==================== -->
+    <section class="view" id="reports">
+      <div class="grid">
+        <div class="card span-12 no-print">
+          <h2>Report range &amp; export</h2>
+          <div class="row">
+            <div class="field"><label for="reportPrivacy">Report privacy</label>
+              <select id="reportPrivacy">
+                <option value="private">Private — full profile</option>
+                <option value="union" selected>Union / steward — masked EIN</option>
+                <option value="shareable">Shareable — omit EIN</option>
+              </select>
+            </div>
+            <div class="field small"><label for="reportFrom">From</label><input id="reportFrom" type="date" /></div>
+            <div class="field small"><label for="reportTo">To</label><input id="reportTo" type="date" /></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="btn" id="buildReport">Build report</button>
+            <button type="button" class="btn secondary" id="exportPdfBtn">Download PDF</button>
+            <button type="button" class="btn outline" id="sharePdfBtn">Share PDF</button>
+            <button type="button" class="btn outline" id="printReport">Print</button>
+            <button type="button" class="btn outline" id="exportCsv">Export CSV</button>
+          </div>
+          <div class="smalltext muted" id="reportExportStatus" role="status" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card span-12" id="reportEmployeeProfile">
+          <h2>Employee &amp; installation</h2>
+          <div id="reportProfileContent"></div>
+        </div>
+
+        <div class="card span-12">
+          <h2>Summary</h2>
+          <div id="reportSummary"></div>
+        </div>
+
+        <div class="card span-12">
+          <h2>Daily details</h2>
+          <div id="reportDetails"></div>
+        </div>
+
+        <!-- Pure-Web On-Device OCR & Comparison -->
+        <div class="card span-12 no-print" id="ocrComparisonPanel">
+          <div class="row between">
+            <div>
+              <h2>Screenshot OCR and comparison</h2>
+              <div class="section-sub">Automatic in-browser OCR (WebAssembly, 100% private on-device) or manual text paste. OCR never overwrites your saved timecard.</div>
+            </div>
+            <span class="tag">On-device Web OCR</span>
+          </div>
+
+          <div class="ocr-controls">
+            <div class="field">
+              <label for="ocrRecordType">Record type</label>
+              <select id="ocrRecordType">
+                <option value="virtual-timecard">Virtual Timecard</option>
+                <option value="epayroll">ePayroll</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ocrComparisonDate">Comparison date</label>
+              <input id="ocrComparisonDate" type="date" />
+            </div>
+            <div class="field wide">
+              <label>LiteBlue screenshot</label>
+              <label class="file-drop-label" for="ocrImageInput">
+                <span id="ocrFileNameLabel">+ Choose Virtual Timecard or ePayroll screenshot</span>
+              </label>
+              <input class="hidden" id="ocrImageInput" type="file" accept="image/jpeg,image/png,image/webp" />
+            </div>
+          </div>
+
+          <div class="ocr-workspace">
+            <div class="ocr-preview-column">
+              <div class="ocr-canvas-wrap" id="ocrCanvasWrap">
+                <canvas id="ocrCanvas" width="900" height="600"></canvas>
+                <div class="ocr-placeholder" id="ocrPlaceholder">Select a screenshot above to preview, crop, and run automatic on-device OCR.</div>
+              </div>
+              <div class="ocr-crop-grid">
+                <label>Left crop % <input id="ocrCropLeft" type="range" min="0" max="80" value="0" /></label>
+                <label>Top crop % <input id="ocrCropTop" type="range" min="0" max="80" value="0" /></label>
+                <label>Right crop % <input id="ocrCropRight" type="range" min="20" max="100" value="100" /></label>
+                <label>Bottom crop % <input id="ocrCropBottom" type="range" min="20" max="100" value="100" /></label>
+              </div>
+              <label class="inline-check">
+                <input type="checkbox" id="ocrEnhanceContrast" checked />
+                High-contrast OCR boost (auto-inverts dark mode &amp; sharpens digits)
+              </label>
+              <div class="row" style="margin-top:8px">
+                <button type="button" class="btn small secondary" id="ocrRotateLeft">↺ Rotate</button>
+                <button type="button" class="btn small secondary" id="ocrRotateRight">↻ Rotate</button>
+                <button type="button" class="btn" id="runOcr">Recognize text (OCR)</button>
+              </div>
+              <div class="ocr-progress-track hidden" id="ocrProgressWrap">
+                <div class="ocr-progress-bar" id="ocrProgressBar"></div>
+              </div>
+              <div class="smalltext muted" id="ocrStatus" style="margin-top:8px">No screenshot selected. You can also paste text directly on the right.</div>
+            </div>
+
+            <div class="ocr-review-column">
+              <div class="field">
+                <label for="ocrRawText">Recognized text — editable review</label>
+                <textarea id="ocrRawText" rows="7" placeholder="Recognized text appears here automatically, or paste Virtual Timecard / ePayroll text manually."></textarea>
+              </div>
+              <div style="margin-top:8px">
+                <button type="button" class="btn small secondary" id="parseOcrText">Extract values from text</button>
+              </div>
+              <div class="ocr-field-grid">
+                <div class="field"><label for="ocrDate">Date</label><input id="ocrDate" type="date" /></div>
+                <div class="field"><label for="ocrBt">BT</label><input id="ocrBt" inputmode="text" placeholder="05.00" /></div>
+                <div class="field"><label for="ocrOl">OL</label><input id="ocrOl" inputmode="text" placeholder="11.50" /></div>
+                <div class="field"><label for="ocrIl">IL</label><input id="ocrIl" inputmode="text" placeholder="12.00" /></div>
+                <div class="field"><label for="ocrEt">ET</label><input id="ocrEt" inputmode="text" placeholder="13.50" /></div>
+                <div class="field"><label for="ocrRegular">Regular h</label><input id="ocrRegular" inputmode="decimal" placeholder="8.00" /></div>
+                <div class="field"><label for="ocrOt">OT h</label><input id="ocrOt" inputmode="decimal" placeholder="0.00" /></div>
+                <div class="field"><label for="ocrPot">Penalty OT</label><input id="ocrPot" inputmode="decimal" placeholder="0.00" /></div>
+                <div class="field"><label for="ocrNight">Night diff</label><input id="ocrNight" inputmode="decimal" placeholder="0.00" /></div>
+                <div class="field"><label for="ocrLeave">Leave h</label><input id="ocrLeave" inputmode="decimal" placeholder="0.00" /></div>
+              </div>
+              <div class="row">
+                <button type="button" class="btn" id="compareOcr">Compare with TourClicks</button>
+                <button type="button" class="btn secondary" id="saveOcrComparison" disabled>Save reviewed comparison</button>
+              </div>
+              <div id="ocrComparisonResults" style="margin-top:10px">
+                <div class="smalltext muted">Run OCR or paste text, review extracted fields, then tap Compare with TourClicks. Differences of 90s or less are classified as a Small clock variance.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card span-12 no-print" id="ocrComparisonHistoryCard">
+          <h2>Saved comparison history</h2>
+          <div id="ocrComparisonHistory"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. SETTINGS VIEW (Accessed via Top Bar Gear Icon) ==================== -->
+    <section class="view" id="settings">
+      <div class="row between" style="margin-bottom:12px">
+        <div>
+          <h2>Settings &amp; data backup</h2>
+          <div class="section-sub">Configure employee profile, postal weekly schedule, leave baselines, PS Form 3971 defaults, and local backups.</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <details class="settings-panel span-12" id="employeeProfilePanel">
+          <summary><b>Employee &amp; installation profile</b><span class="settings-summary" id="profileSummary">Optional report &amp; 3971 header</span></summary>
+          <div class="accordion-body">
+            <div class="profile-grid">
+              <div class="field"><label for="profileFirstName">First name</label><input id="profileFirstName" /></div>
+              <div class="field"><label for="profileMiddleInitial">Middle initial</label><input id="profileMiddleInitial" maxlength="1" /></div>
+              <div class="field"><label for="profileLastName">Last name</label><input id="profileLastName" /></div>
+              <div class="field"><label for="profileEin">EIN</label><input id="profileEin" inputmode="numeric" autocomplete="off" /></div>
+              <div class="field"><label for="profileCraft">Craft</label><input id="profileCraft" placeholder="Maintenance" /></div>
+              <div class="field"><label for="profileUnion">Union</label><input id="profileUnion" placeholder="APWU" /></div>
+              <div class="field"><label for="profileCareerStatus">Career status</label><select id="profileCareerStatus"><option>Career</option><option>Noncareer</option><option>Other</option></select></div>
+              <div class="field"><label for="profilePosition">Position / occupation</label><input id="profilePosition" /></div>
+              <div class="field"><label for="profileLevelStep">Level &amp; step</label><input id="profileLevelStep" /></div>
+              <div class="field"><label for="profileHourlyPayRate">Hourly pay rate ($)</label><input id="profileHourlyPayRate" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+              <div class="field wide"><label for="profileInstallation">Installation / facility name</label><input id="profileInstallation" placeholder="Main Post Office" /></div>
+              <div class="field"><label for="profileFacilityType">Facility type</label><input id="profileFacilityType" placeholder="Station, branch, P&amp;DC..." /></div>
+              <div class="field wide"><label for="profileWorkLocation">Work location / unit</label><input id="profileWorkLocation" /></div>
+              <div class="field"><label for="profileCity">City</label><input id="profileCity" /></div>
+              <div class="field"><label for="profileStateCode">State</label><input id="profileStateCode" maxlength="2" /></div>
+              <div class="field"><label for="profileZip">ZIP code</label><input id="profileZip" inputmode="numeric" /></div>
+              <div class="field"><label for="profileFinanceNumber">Finance number</label><input id="profileFinanceNumber" inputmode="numeric" /></div>
+              <div class="field wide"><label for="profileSupervisor">Supervisor or unit (optional)</label><input id="profileSupervisor" /></div>
+            </div>
+            <div class="footer-note">EIN is masked by default in Union/Steward reports and omitted in Shareable reports.</div>
+            <button type="button" class="btn" id="saveEmployeeProfile" style="margin-top:10px">Save employee profile</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12">
+          <summary><b>Weekly schedule (Sat–Fri)</b><span class="settings-summary" id="scheduleSummary"></span></summary>
+          <div class="accordion-body">
+            <div class="callout info">Set each postal weekday separately. Mark regular days off as <b>Nonscheduled</b>.</div>
+            <div class="row" style="margin-bottom:10px">
+              <button type="button" class="btn small secondary" id="copyMondayWeekdays">Copy Monday to Tue–Fri</button>
+              <button type="button" class="btn small outline" id="copyFirstWorkdayAll">Copy first workday to all</button>
+              <button type="button" class="btn small outline" id="resetWeeklySchedule">Reset defaults</button>
+            </div>
+            <div class="weekly-schedule-editor" id="weeklyScheduleEditor"></div>
+            <button type="button" class="btn" id="saveSchedule">Save weekly schedule</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12">
+          <summary><b>Leave accrual &amp; ePayroll baselines</b><span class="settings-summary" id="accrualSummary"></span></summary>
+          <div class="accordion-body">
+            <div class="callout info">Enter your latest official ePayroll leave balances as the baseline for accrual projections.</div>
+            <div class="row">
+              <div class="field"><label for="setAlRate">AL earned per pay period</label><input id="setAlRate" step="0.01" type="number" value="6" /></div>
+              <div class="field"><label for="setSlRate">SL earned per pay period</label><input id="setSlRate" step="0.01" type="number" value="4" /></div>
+              <div class="field"><label for="setAlBonus">Year-end AL adjustment</label><input id="setAlBonus" step="0.01" type="number" value="4" /></div>
+              <div class="field"><label for="setAdvancedAl">Full-year AL advance</label><input id="setAdvancedAl" step="0.01" type="number" value="160" /></div>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <div class="field"><label for="setOpeningAl">AL carryover from prior year</label><input id="setOpeningAl" step="0.01" type="number" value="0" /></div>
+              <div class="field"><label for="setOpeningSl">SL prior-year balance</label><input id="setOpeningSl" step="0.01" type="number" value="0" /></div>
+              <div class="field"><label for="setBaselineAlUsed">AL used YTD before tracking</label><input id="setBaselineAlUsed" step="0.01" type="number" value="0" /></div>
+              <div class="field"><label for="setBaselineSlUsed">SL used YTD before tracking</label><input id="setBaselineSlUsed" step="0.01" type="number" value="0" /></div>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <div class="field"><label for="setBalanceDate">Baseline through date</label><input id="setBalanceDate" type="date" /></div>
+              <div class="field"><label for="setLeaveYearStart">Leave year start</label><input id="setLeaveYearStart" type="date" value="2026-01-10" /></div>
+              <div class="field"><label for="setLeaveYearEnd">Leave year end</label><input id="setLeaveYearEnd" type="date" value="2027-01-08" /></div>
+            </div>
+            <button type="button" class="btn" id="saveAccrual" style="margin-top:10px">Save accrual settings</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12" id="ps3971DefaultsPanel">
+          <summary><b>PS Form 3971 defaults</b><span class="settings-summary">Optional auto-fill</span></summary>
+          <div class="accordion-body">
+            <div class="row">
+              <div class="field"><label for="ps3971PayLocation">Pay Location No.</label><input id="ps3971PayLocation" /></div>
+              <div class="field"><label for="ps3971DaCode">D/A Code</label><input id="ps3971DaCode" placeholder="11-0" /></div>
+              <div class="field"><label for="ps3971Contact">Reachable at / phone</label><input id="ps3971Contact" /></div>
+            </div>
+            <label class="inline-check" style="margin-top:8px"><input id="ps3971DoNotCall" type="checkbox" /> Default to "Do not call"</label>
+            <div class="footer-note">Name, EIN, installation, schedule, punches, leave type, and FMLA case number pull automatically from your TourClicks profile and daily records.</div>
+            <button type="button" class="btn" id="save3971Defaults" style="margin-top:10px">Save 3971 defaults</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12">
+          <summary><b>Premium calculation &amp; December exclusion</b><span class="settings-summary">Optional</span></summary>
+          <div class="accordion-body">
+            <div class="row">
+              <div class="field"><label for="penaltyExclusionStart">Penalty OT exclusion starts</label><input id="penaltyExclusionStart" type="date" /></div>
+              <div class="field"><label for="penaltyExclusionEnd">Penalty OT exclusion ends</label><input id="penaltyExclusionEnd" type="date" /></div>
+              <button type="button" class="btn secondary" id="savePremiumSettings">Save premium settings</button>
+            </div>
+            <div class="footer-note">During an official December penalty-overtime exclusion window, hours that would otherwise be penalty overtime are calculated as regular overtime.</div>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12">
+          <summary><b>Pay-period anchors</b><span class="settings-summary">Annual setup</span></summary>
+          <div class="accordion-body">
+            <div class="row">
+              <div class="field"><label for="anchorYear">Pay year</label><input id="anchorYear" type="number" value="2026" /></div>
+              <div class="field"><label for="anchorPp">Pay period #</label><input id="anchorPp" max="27" min="1" type="number" value="1" /></div>
+              <div class="field"><label for="anchorDate">Week 1 start (Sat)</label><input id="anchorDate" type="date" value="2025-12-13" /></div>
+              <div class="field"><label for="anchorCount">Periods in year</label><input id="anchorCount" max="27" min="26" type="number" value="27" /></div>
+              <button type="button" class="btn" id="addAnchor">Save anchor</button>
+            </div>
+            <div id="anchorList" style="margin-top:10px"></div>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12" open>
+          <summary><b>Data, backup &amp; migration</b><span class="settings-summary" id="lastBackupSummary">Local IndexedDB</span></summary>
+          <div class="accordion-body">
+            <div class="row">
+              <button type="button" class="btn" id="exportBackup">Download JSON backup</button>
+              <button type="button" class="btn secondary" id="shareBackupBtn">Share backup to Cloud / Files</button>
+              <label class="btn secondary" style="margin:0;cursor:pointer">
+                Import JSON backup
+                <input accept="application/json,.json" class="hidden" id="importBackup" type="file" />
+              </label>
+              <button type="button" class="btn outline" id="rerunSetup">Run setup wizard</button>
+              <button type="button" class="btn danger" id="clearData">Erase all local data</button>
+            </div>
+            <div class="smalltext muted" id="backupExportStatus" role="status" style="margin-top:8px"></div>
+            <div class="footer-note">Moving from an older Android APK? Tap <b>Export backup</b> in the old app, then tap <b>Import JSON backup</b> here — 100% of your days, leave, FMLA cases, photos, and settings transfer over.</div>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12" id="supportSettingsPanel">
+          <summary><b>Support &amp; distribution</b><span class="settings-summary">Ausuba3D</span></summary>
+          <div class="accordion-body">
+            <div class="fixed-support-list">
+              <div><span class="muted">Support email</span><b>Ausuba3D@gmail.com</b></div>
+              <div><span class="muted">Buy Me a Coffee</span><a href="https://buymeacoffee.com/Ausuba3D" target="_blank" rel="noopener">https://buymeacoffee.com/Ausuba3D</a></div>
+              <div><span class="muted">GitHub</span><a href="https://github.com/Ausuba3D/TourClicks" target="_blank" rel="noopener">https://github.com/Ausuba3D/TourClicks</a></div>
+              <div><span class="muted">Linktree</span><a href="https://linktr.ee/ausuba3d" target="_blank" rel="noopener">https://linktr.ee/ausuba3d</a></div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS / DIALOGS ==================== -->
+
+  <!-- Calendar Day Inspector Modal -->
+  <dialog id="dayDialog">
+    <div class="dialog-head">
+      <span id="dialogTitle">Day</span>
+      <button type="button" class="header-icon-btn" id="closeDayDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body" id="dialogBody"></div>
+  </dialog>
+
+  <!-- PS Form 3971 Audited Live Visual Form Preview & PDF Modal -->
+  <dialog id="ps3971Dialog">
+    <div class="dialog-head">
+      <span>PS Form 3971 — Review &amp; Export PDF</span>
+      <button type="button" class="header-icon-btn" id="close3971Dialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="ps3971-modal-layout">
+        <div>
+          <div class="ps3971-preview-grid">
+            <div class="field"><label for="p3971EmployeeName">Employee name (Last, First, MI)</label><input id="p3971EmployeeName" /></div>
+            <div class="field"><label for="p3971Ein">Employee ID (EIN)</label><input id="p3971Ein" /></div>
+            <div class="field"><label for="p3971Installation">Installation</label><input id="p3971Installation" /></div>
+            <div class="field"><label for="p3971NsDay">Regular N/S Day(s)</label><input id="p3971NsDay" placeholder="Sat/Sun" /></div>
+            <div class="field"><label for="p3971Submitted">Date submitted</label><input id="p3971Submitted" type="date" /></div>
+            <div class="field"><label for="p3971Hours">No. of hours requested</label><input id="p3971Hours" type="number" step="0.01" min="0" /></div>
+            <div class="field"><label for="p3971FromDate">From: Date (MM/DD/YYYY)</label><input id="p3971FromDate" placeholder="12/18/2026" /></div>
+            <div class="field"><label for="p3971FromHour">From: Hour (USPS 100s)</label><input id="p3971FromHour" placeholder="05.00" /></div>
+            <div class="field"><label for="p3971ThruDate">Thru: Date (MM/DD/YYYY)</label><input id="p3971ThruDate" placeholder="12/18/2026" /></div>
+            <div class="field"><label for="p3971ThruHour">Thru: Hour (USPS 100s)</label><input id="p3971ThruHour" placeholder="13.50" /></div>
+            <div class="field"><label for="p3971TimeOfRequest">Time of call or request</label><input id="p3971TimeOfRequest" placeholder="Optional" /></div>
+            <div class="field"><label for="p3971Scheduled">Scheduled reporting time</label><input id="p3971Scheduled" placeholder="05.00" /></div>
+            <div class="field"><label for="p3971PayLocation">Pay Location No.</label><input id="p3971PayLocation" /></div>
+            <div class="field"><label for="p3971DaCode">D/A Code (Designation)</label><input id="p3971DaCode" placeholder="11-0" /></div>
+            <div class="field"><label for="p3971Contact">If needed, reachable at</label><input id="p3971Contact" /></div>
+            <div class="field"><label for="p3971ChargeSelect">Type of absence (Charge)</label>
+              <select id="p3971ChargeSelect">
+                <option value="annual">Annual (55)</option>
+                <option value="sick">Sick — See reverse (56)</option>
+                <option value="lwop">LWOP — See reverse (59/60)</option>
+                <option value="lwop-sick">LWOP — In Lieu of Sick (59/60)</option>
+                <option value="lwop-personal">LWOP — Personal (59/60)</option>
+                <option value="lwop-maternity">LWOP — Maternity (59/60)</option>
+                <option value="lwop-proffered">LWOP — Proffered (59/60)</option>
+                <option value="union-lwop">LWOP — Union Official (84)</option>
+                <option value="iod-owcp">LWOP — IOD/OWCP (49)</option>
+                <option value="military-lwop">LWOP — Military (44)</option>
+                <option value="holiday">Holiday / AL Lv Exch (28)</option>
+                <option value="cop">COP — See reverse (71)</option>
+                <option value="military">Other — Military (67)</option>
+                <option value="court-duty">Other — Court Duty (61)</option>
+                <option value="blood-donor">Other — Blood Donor (69)</option>
+                <option value="act-of-nature">Other — Act of Nature (78)</option>
+                <option value="hq-admin">Other — HQ Authorized Admin (79)</option>
+                <option value="voting">Other — Voting Leave (85)</option>
+                <option value="donated">Other — Donated Leave (45/46)</option>
+                <option value="relocation">Other — Relocation (80)</option>
+                <option value="civil-defense">Other — Civil Defense (77)</option>
+                <option value="civil-disorder">Other — Civil Disorder (81)</option>
+                <option value="wounded-warrior">Other — Wounded Warrior (86)</option>
+                <option value="admin">Other Paid Leave (86)</option>
+                <option value="awol">Other — AWOL (24)</option>
+                <option value="other">Other (86)</option>
+              </select>
+            </div>
+            <div class="field"><label for="p3971ReasonSelect">Reverse-side reason</label>
+              <select id="p3971ReasonSelect">
+                <option value="vacation">Vacation / personal</option>
+                <option value="own-illness">Own illness / sickness</option>
+                <option value="dependent-care">Dependent / family care</option>
+                <option value="union-official">Union official business</option>
+                <option value="wounded-warrior">Wounded Warrior</option>
+                <option value="military">Military duty</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="field"><label for="p3971ProtectionSelect">FMLA protection</label>
+              <select id="p3971ProtectionSelect">
+                <option value="none">None</option>
+                <option value="fmla-own">FMLA — own condition</option>
+                <option value="fmla-dependent">FMLA — dependent care</option>
+              </select>
+            </div>
+            <div class="field wide"><label for="p3971FmlaCase">Approved / pending FMLA case number</label><input id="p3971FmlaCase" /></div>
+            <label class="inline-check"><input id="p3971Late" type="checkbox" /> Mark Late</label>
+            <label class="inline-check"><input id="p3971DoNotCallPreview" type="checkbox" /> Do not call</label>
+            <label class="inline-check"><input id="p3971FmlaNewCondition" type="checkbox" /> FMLA new condition</label>
+            <label class="inline-check"><input id="p3971MaskEin" type="checkbox" /> Mask EIN on export</label>
+            <label class="inline-check wide"><input id="p3971IncludeWork" type="checkbox" /> Populate Revised Schedule section (leave blank for standard leave)</label>
+            <div class="ps3971-preview-grid wide hidden" id="p3971RevisedFields" style="padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card-subtle)">
+              <div class="field"><label for="p3971RevDate">Revised schedule date</label><input id="p3971RevDate" placeholder="12/18/2026" /></div>
+              <div class="field"><label for="p3971RevTotal">Total hours (auto minus lunch)</label><input id="p3971RevTotal" placeholder="8.00" /></div>
+              <div class="field"><label for="p3971RevBegin">Begin Work (USPS 100s)</label><input id="p3971RevBegin" placeholder="05.00" /></div>
+              <div class="field"><label for="p3971RevEnd">End Work (USPS 100s)</label><input id="p3971RevEnd" placeholder="13.50" /></div>
+              <div class="field"><label for="p3971RevLunchOut">Lunch Out (USPS 100s)</label><input id="p3971RevLunchOut" placeholder="11.00" /></div>
+              <div class="field"><label for="p3971RevLunchIn">Lunch In (USPS 100s)</label><input id="p3971RevLunchIn" placeholder="11.50" /></div>
+            </div>
+            <div class="field wide"><label for="p3971Remarks">Remarks (do not enter medical info)</label><textarea id="p3971Remarks" rows="2" placeholder="Non-medical remarks only."></textarea></div>
+          </div>
+          <div class="smalltext mono muted" id="p3971Filename" style="margin-top:8px"></div>
+          <div class="footer-note">Edits in this preview apply only to the exported PDF and do not overwrite your saved leave records.</div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="btn" id="save3971Pdf">Download PDF</button>
+            <button type="button" class="btn secondary" id="share3971Pdf">Share / Email PDF</button>
+            <button type="button" class="btn outline" id="cancel3971">Close</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="ps3971-canvas-box">
+            <canvas id="ps3971PreviewCanvas" width="918" height="1188"></canvas>
+          </div>
+          <div class="smalltext muted" style="margin-top:6px;text-align:center">Live preview updates automatically as you edit any field on the left.</div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Official PS Form 1260 (March 1993) 2-Page Fillable Vector PDF Modal -->
+  <dialog id="ps1260Dialog">
+    <div class="dialog-head">
+      <span>Official PS Form 1260 (March 1993) — Fillable PDF</span>
+      <button type="button" class="header-icon-btn" id="close1260Dialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="ps3971-modal-layout">
+        <div>
+          <div class="ps3971-preview-grid">
+            <div class="field"><label for="p1260EmployeeName">Name (Last, First, MI)</label><input id="p1260EmployeeName" /></div>
+            <div class="field"><label for="p1260Ein">SSN / EIN (or leave blank)</label><input id="p1260Ein" /></div>
+            <div class="field"><label for="p1260DesAct">DES/ACT (D/A Code)</label><input id="p1260DesAct" placeholder="11-0" /></div>
+            <div class="field"><label for="p1260PayLoc">Pay Loc.</label><input id="p1260PayLoc" placeholder="012" /></div>
+            <div class="field"><label for="p1260Route">Default Route Number (5 slots)</label><input id="p1260Route" maxlength="5" placeholder="Optional" /></div>
+            <div class="field"><label for="p1260Initials">Input by (Initials)</label><input id="p1260Initials" maxlength="5" placeholder="Optional" /></div>
+            <div class="field"><label for="p1260InputDate">Input Date (left)</label><input id="p1260InputDate" placeholder="MM/DD/YY" /></div>
+            <div class="field"><label for="p1260Submitted">Supervisor Date (right)</label><input id="p1260Submitted" type="date" /></div>
+            <div class="field wide"><label for="p1260Supervisor">Supervisor Name / Note (optional)</label><input id="p1260Supervisor" placeholder="Leave blank for wet signature" /></div>
+            <label class="inline-check wide"><input id="p1260MaskEin" type="checkbox" /> Mask EIN / SSN on exported PDF</label>
+          </div>
+
+          <h3 style="margin:12px 0 6px;font-size:13.5px">6 Official Card Rows (editable — does not alter saved timecard)</h3>
+          <div class="table-frame">
+            <table class="ps1260-rows-table">
+              <thead>
+                <tr>
+                  <th>MMDD</th>
+                  <th>Tr. Code</th>
+                  <th>FON-LU</th>
+                  <th>Route (5)</th>
+                  <th>Clock</th>
+                  <th>HRs./100s (4)</th>
+                </tr>
+              </thead>
+              <tbody id="p1260RowsBody"></tbody>
+            </table>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button type="button" class="btn small secondary" id="p1260AddMvRow">+ Add MV / Ring Row (max 6)</button>
+            <button type="button" class="btn small outline" id="p1260ResetFromDay">Reset from saved day</button>
+          </div>
+
+          <div class="smalltext mono muted" id="p1260TotalsNote" style="margin-top:8px"></div>
+          <div class="smalltext mono muted" id="p1260Filename" style="margin-top:4px"></div>
+          <div class="footer-note">Exports the authentic 2-page vector <b>PS Form 1260, March 1993</b> PDF (Page 1 fillable card + Page 2 official Reverse Time Conversion Table &amp; Privacy Act statement).</div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="btn" id="save1260Pdf">Download Official Fillable PDF</button>
+            <button type="button" class="btn secondary" id="share1260Pdf">Share / Email PDF</button>
+            <button type="button" class="btn outline" id="cancel1260">Close</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="ps3971-canvas-box">
+            <canvas id="ps1260PreviewCanvas" width="900" height="540"></canvas>
+          </div>
+          <div class="smalltext muted" style="margin-top:6px;text-align:center">Official PS Form 1260 (March 1993) Page 1 Front live preview. Page 2 Reverse conversion table is included automatically in the PDF.</div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- First-Run Setup Wizard Modal -->
+  <dialog class="setup-dialog" id="setupDialog">
+    <div class="dialog-head" style="display:block">
+      <div class="row between">
+        <span>Welcome to TourClicks</span>
+        <span class="smalltext" style="color:var(--header-muted)">100% Local &amp; Private</span>
+      </div>
+      <div class="setup-progress"><span class="active"></span><span></span><span></span></div>
+    </div>
+    <div class="dialog-body">
+      <section class="setup-step active" data-step="0">
+        <div class="setup-welcome">
+          <img alt="TourClicks icon" class="app-logo" src="icons/tourclicks-icon.png" />
+          <h2 style="font-size:20px;margin-bottom:6px">Personal USPS Recordkeeping PWA</h2>
+          <p class="muted" style="max-width:440px;margin:0 auto 14px">Track BT/OL/IL/ET punches, USPS hundredths, weekly 40h/56h overtime, partial leave, PS Form 3971 PDFs, FMLA renewals, and LiteBlue OCR comparisons — completely offline on your device.</p>
+          <div class="callout info" style="text-align:left;margin-bottom:0">TourClicks is an independent Ausuba3D project and is not affiliated with or endorsed by USPS or any labor union.</div>
+        </div>
+      </section>
+      <section class="setup-step" data-step="1">
+        <h2 style="margin-bottom:4px">Regular weekly schedule</h2>
+        <p class="smalltext muted" style="margin-top:0">Shown Saturday through Friday to match the USPS postal workweek.</p>
+        <div class="row" style="margin-bottom:10px">
+          <button type="button" class="btn small secondary" id="setupCopyMonday">Copy Monday to Tue–Fri</button>
+          <button type="button" class="btn small outline" id="setupResetSchedule">Reset defaults</button>
+        </div>
+        <div class="weekly-schedule-editor" id="setupScheduleEditor"></div>
+      </section>
+      <section class="setup-step" data-step="2">
+        <h2 style="margin-bottom:6px">Starting leave balances (optional)</h2>
+        <div class="callout info">Enter your latest ePayroll balances so TourClicks can project accruals accurately.</div>
+        <div class="row">
+          <div class="field"><label for="setupAvailableAl">Available annual leave</label><input id="setupAvailableAl" type="number" step="0.01" placeholder="0.00" /></div>
+          <div class="field"><label for="setupCurrentSl">Current sick leave</label><input id="setupCurrentSl" type="number" step="0.01" placeholder="0.00" /></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div class="field"><label for="setupAlRate">AL earned per pay period</label><input id="setupAlRate" type="number" step="0.01" value="6" /></div>
+          <div class="field"><label for="setupSlRate">SL earned per pay period</label><input id="setupSlRate" type="number" step="0.01" value="4" /></div>
+          <div class="field"><label for="setupBalanceDate">Baseline date</label><input id="setupBalanceDate" type="date" /></div>
+        </div>
+      </section>
+    </div>
+    <div class="setup-actions">
+      <button type="button" class="btn small secondary" id="setupSkip">Skip for now</button>
+      <div class="row" style="margin-left:auto">
+        <button type="button" class="btn small outline" id="setupBack">Back</button>
+        <button type="button" class="btn small" id="setupNext">Continue</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Support & About Modal -->
+  <dialog id="supportDialog">
+    <div class="dialog-head">
+      <span>Support &amp; About</span>
+      <button type="button" class="header-icon-btn" id="closeSupportDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body" style="display:grid;gap:10px">
+      <div>
+        <b>TourClicks v2.0.0 — Pure PWA</b>
+        <div class="smalltext muted">Independent personal recordkeeping software by Ausuba3D. Not affiliated with or endorsed by USPS or any labor union.</div>
+      </div>
+      <button type="button" class="btn" id="emailSupport">Email a bug report</button>
+      <div class="row">
+        <a class="btn secondary" style="flex:1" href="https://github.com/Ausuba3D/TourClicks" target="_blank" rel="noopener">GitHub project</a>
+        <a class="btn secondary" style="flex:1" href="https://linktr.ee/ausuba3d" target="_blank" rel="noopener">Ausuba3D links</a>
+        <a class="btn outline" style="flex:1" href="https://buymeacoffee.com/Ausuba3D" target="_blank" rel="noopener">Buy Me a Coffee</a>
+      </div>
+      <div class="alert"><b>Protect your privacy:</b> Do not email your EIN, FMLA case number, medical records, or unredacted workplace documents.</div>
+    </div>
+  </dialog>
+
+  <!-- Fullscreen Timeline Photo Viewer -->
+  <dialog class="image-dialog" id="imageDialog">
+    <div class="dialog-head">
+      <div>
+        <b id="imageDialogTitle">Attachment</b>
+        <div class="smalltext" style="color:var(--header-muted)" id="imageDialogMeta"></div>
+      </div>
+      <button type="button" class="header-icon-btn" id="closeImageDialog" aria-label="Close">×</button>
+    </div>
+    <div class="image-stage">
+      <img alt="Timeline attachment" id="imageViewer" />
+    </div>
+    <div class="setup-actions" style="background:#121215;border-color:#27272A">
+      <div class="row">
+        <button type="button" class="btn small" id="saveImageButton">Download image</button>
+        <button type="button" class="btn small secondary" id="shareImageButton">Share</button>
+      </div>
+      <span class="smalltext" style="color:#A1A1AA" id="imageActionStatus"></span>
+    </div>
+  </dialog>
+
+  <!-- Non-Blocking Toast Container -->
+  <div class="toast-stack no-print" id="toastStack" aria-live="polite"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/ps1260-streams.js"></script>
+  <script src="js/pdf.js"></script>
+  <script src="js/ocr.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

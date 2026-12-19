@@ -1,0 +1,3108 @@
+/* ==========================================================================
+   TourClicks 2.0 — Main Application & View Controller (Pure PWA)
+   ========================================================================== */
+'use strict';
+
+let calendarCursor = new Date();
+let leavePreviewBuilt = false;
+let activeTimelineImage = null;
+let active3971GroupId = '';
+let setupStep = 0;
+let deferredInstallPrompt = null;
+let entryTimeLockedManual = false;
+let entryTimeLastSource = 'clock';
+
+function updateEntryTimeLabel() {
+  const lbl = document.getElementById('entryTimeLabel');
+  if (!lbl) return;
+  lbl.textContent = entryTimeLockedManual ? 'Entry time (manual)' : 'Entry time (live)';
+}
+
+function refreshLiveEntryTime(force = false) {
+  const el = document.getElementById('entryTime');
+  const uspsEl = document.getElementById('entryTimeUsps');
+  if (!el) return;
+  if (force) {
+    entryTimeLockedManual = false;
+    entryTimeLastSource = 'clock';
+    el.classList.remove('field-error');
+    uspsEl?.classList.remove('field-error');
+  }
+  if (!force && (entryTimeLockedManual || document.activeElement === el || document.activeElement === uspsEl)) {
+    updateEntryTimeLabel();
+    return;
+  }
+  const hm = nowTimeHm();
+  if (el.value !== hm) el.value = hm;
+  if (uspsEl) {
+    const u = formatUspsFromClock(`${hm}:00`);
+    if (uspsEl.value !== u) uspsEl.value = u;
+  }
+  updateEntryTimeLabel();
+}
+
+const PUNCH_ORDER = ['beginTour', 'outLunch', 'inLunch', 'endTour'];
+const PUNCH_LABELS = {
+  beginTour: ['BT', 'Begin Tour'],
+  outLunch: ['OL', 'Out Lunch'],
+  inLunch: ['IL', 'In Lunch'],
+  endTour: ['ET', 'End Tour']
+};
+
+function activeDate() {
+  return document.getElementById('workDate')?.value || todayIso();
+}
+
+function setActiveDate(date, targetView = null) {
+  if (!date) return;
+  const work = document.getElementById('workDate');
+  if (work) work.value = date;
+  const tl = document.getElementById('timelineDate');
+  if (tl) tl.value = date;
+  renderToday();
+  renderCalendar();
+  renderTimeline(date);
+  if (targetView) switchView(targetView);
+}
+
+/* ==================== VIEW SWITCHING ==================== */
+function switchView(id) {
+  if (document.activeElement && document.activeElement.closest('#nav')) {
+    document.activeElement.blur();
+  }
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === id));
+  document.querySelectorAll('#nav .nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === id));
+  document.getElementById('settingsNavBtn')?.classList.toggle('active', id === 'settings');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+
+  if (id === 'today') renderToday();
+  else if (id === 'calculator') {
+    const picker = document.getElementById('calcSourceDate');
+    if (picker && !picker.value) picker.value = activeDate();
+    fillCalculatorFromDate(calculatorSourceDate());
+    renderCalculators();
+  } else if (id === 'calendar') renderCalendar();
+  else if (id === 'timelineView') {
+    const tl = document.getElementById('timelineDate');
+    if (tl) tl.value = activeDate();
+    const entryEl = document.getElementById('entryTime');
+    if (!entryTimeLockedManual || !entryEl?.value.trim()) {
+      refreshLiveEntryTime(true);
+    } else {
+      updateEntryTimeLabel();
+    }
+    renderTimeline(activeDate());
+  } else if (id === 'leave') {
+    syncOfficialLeaveCode(false);
+    renderLeave();
+  }
+  else if (id === 'reports') buildReport(false);
+  else if (id === 'settings') renderSettings();
+}
+
+/* ==================== 1. TODAY VIEW ==================== */
+function renderPunchField(id, value, suggestion = '') {
+  const clock = document.getElementById(id);
+  const usps = document.getElementById(id + 'UspsInput');
+  if (!clock || !usps) return;
+  clock.value = value ? formatClock(value) : '';
+  usps.value = value ? formatUspsFromClock(value) : '';
+  clock.placeholder = !value && suggestion ? formatClockShort(suggestion) : (clock.dataset.basePlaceholder || clock.placeholder);
+  usps.placeholder = !value && suggestion ? formatUspsFromClock(suggestion) : (usps.dataset.basePlaceholder || usps.placeholder);
+  clock.classList.toggle('suggested-punch', !value && Boolean(suggestion));
+  usps.classList.toggle('suggested-punch', !value && Boolean(suggestion));
+}
+
+function renderPostalWeekTracker(date) {
+  const host = document.getElementById('weekTrackerCard');
+  if (!host) return;
+  const wk = calcPostalWeekSummary(date);
+  // Scale bar smoothly up to max(60, workedHours)
+  const cap = Math.max(60, wk.workedHours);
+  const regPct = Math.min(100, (wk.effectiveStraight / cap) * 100);
+  const otPct = Math.min(100 - regPct, (wk.effectiveOt / cap) * 100);
+  const potPct = Math.min(100 - regPct - otPct, (wk.effectivePot / cap) * 100);
+
+  const status40 = wk.over40
+    ? `<span class="week-pill ot-hit">+${wk.effectiveOt.toFixed(2)}h Weekly/Daily OT</span>`
+    : `<span><b>${wk.remainingTo40.toFixed(2)}h</b> to 40h OT</span>`;
+  const status56 = wk.excludedWeek
+    ? `<span>Dec POT exclusion active</span>`
+    : wk.over56
+      ? `<span class="week-pill pot-hit">+${wk.effectivePot.toFixed(2)}h Penalty OT</span>`
+      : `<span><b>${wk.remainingTo56.toFixed(2)}h</b> to 56h POT</span>`;
+
+  host.innerHTML = `
+    <div class="week-tracker-head">
+      <div class="week-tracker-title">Postal Week (Sat ${wk.weekStart} – Fri ${wk.weekEnd})</div>
+      <div class="week-tracker-nums">${wk.workedHours.toFixed(2)}h worked${wk.leaveHours > 0 ? ` · ${wk.leaveHours.toFixed(2)}h leave` : ''}</div>
+    </div>
+    <div class="week-bar-track" title="Straight ${wk.effectiveStraight.toFixed(2)}h | OT ${wk.effectiveOt.toFixed(2)}h | POT ${wk.effectivePot.toFixed(2)}h">
+      <div class="week-bar-seg reg" style="width:${regPct.toFixed(2)}%"></div>
+      <div class="week-bar-seg ot" style="width:${otPct.toFixed(2)}%"></div>
+      <div class="week-bar-seg pot" style="width:${potPct.toFixed(2)}%"></div>
+    </div>
+    <div class="week-bar-markers">
+      <span>Straight: <b>${wk.effectiveStraight.toFixed(2)}h</b></span>
+      ${status40}
+      ${status56}
+    </div>
+  `;
+}
+
+function liveDaySegments(day, date) {
+  const b = minutesOf(day.beginTour);
+  if (b == null) return { work: [], lunch: null, workedMinutes: 0 };
+  const anchor = b;
+  const o = minutesOf(day.outLunch), i = minutesOf(day.inLunch), e = minutesOf(day.endTour);
+  const isToday = date === todayIso();
+  const d = new Date();
+  const now = isToday ? canonicalNear(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, anchor) : null;
+  const work = [];
+  let lunch = null;
+  if (o != null) {
+    const oa = canonicalAfter(o, anchor);
+    if (oa >= anchor) work.push([anchor, oa]);
+    if (i != null) {
+      const ia = canonicalAfter(i, oa);
+      const end = e != null ? canonicalAfter(e, ia) : (now != null && now >= ia ? now : null);
+      if (end != null && end >= ia) work.push([ia, end]);
+      lunch = [oa, ia];
+    } else if (now != null && now >= oa) {
+      lunch = [oa, now];
+    }
+  } else {
+    const end = e != null ? canonicalAfter(e, anchor) : (now != null && now >= anchor ? now : null);
+    if (end != null) work.push([anchor, end]);
+  }
+  return { work, lunch, workedMinutes: work.reduce((s, [a, z]) => s + Math.max(0, z - a), 0) };
+}
+
+function premiumMinutesForRibbon(day, date, workedMinutes) {
+  if (workedMinutes <= 0) return { regular: 0, ot: 0, pot: 0 };
+  const hours = workedMinutes / 60;
+  const isOff = day.status === 'off';
+  const exStart = state.settings.penaltyExclusionStart || '';
+  const exEnd = state.settings.penaltyExclusionEnd || '';
+  const excluded = Boolean(exStart && exEnd && date >= exStart && date <= exEnd);
+  let regular, ot, pot;
+  if (isOff) {
+    regular = 0; ot = Math.min(hours, 8); pot = Math.max(0, hours - 8);
+  } else {
+    regular = Math.min(hours, 8); ot = Math.min(Math.max(0, hours - 8), 2); pot = Math.max(0, hours - 10);
+  }
+  if (excluded && pot > 0) { ot += pot; pot = 0; }
+  if (day.premiumOverride) {
+    ot = Math.max(0, Number(day.regularOt || 0));
+    pot = Math.max(0, Number(day.penaltyOt || 0));
+    regular = Math.max(0, hours - ot - pot);
+  }
+  return { regular: regular * 60, ot: ot * 60, pot: pot * 60 };
+}
+
+function allocateWorkRibbon(work, totals) {
+  let ot = totals.ot, pot = totals.pot;
+  const out = [];
+  for (let idx = work.length - 1; idx >= 0; idx--) {
+    let [a, b] = work[idx], end = b;
+    const potTake = Math.min(pot, Math.max(0, end - a));
+    if (potTake > 0) { out.push({ kind: 'pot', start: end - potTake, end }); end -= potTake; pot -= potTake; }
+    const otTake = Math.min(ot, Math.max(0, end - a));
+    if (otTake > 0) { out.push({ kind: 'ot', start: end - otTake, end }); end -= otTake; ot -= otTake; }
+    if (end > a) out.push({ kind: 'regular', start: a, end });
+  }
+  return out.reverse();
+}
+
+function clockFromMinute(value) {
+  let total = Math.round(value * 60);
+  total = ((total % 86400) + 86400) % 86400;
+  const h = Math.floor(total / 3600); total %= 3600;
+  const m = Math.floor(total / 60), s = total % 60;
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+function minuteLabel(value) {
+  return formatClockShort(clockFromMinute(value));
+}
+
+function renderChronologicalGlance() {
+  const el = document.getElementById('dailyTimeGlance');
+  if (!el) return;
+  const date = activeDate();
+  const day = getDay(date);
+  const leaveRecords = state.leaves.filter(l => l.date === date && Number(l.hours || 0) > 0);
+  const totalLeave = leaveRecords.reduce((s, l) => s + Number(l.hours || 0), 0);
+  const leaveMetricEl = document.getElementById('totalLeaveMetricValue');
+  if (leaveMetricEl) leaveMetricEl.textContent = `${totalLeave.toFixed(2)} h`;
+  const leaveSubEl = document.getElementById('totalLeaveMetricSub');
+  if (leaveSubEl) {
+    const lp = formatDurationParts(totalLeave * 60);
+    leaveSubEl.textContent = totalLeave > 0 ? `${lp.hrMin} (${lp.totalMin}m)` : '0 hr 00 min';
+  }
+
+  const scheduleStart = minutesOf(day.schedStart);
+  const bt = minutesOf(day.beginTour);
+  const anchor = scheduleStart ?? bt ?? 0;
+  const live = liveDaySegments(day, date);
+  const prem = premiumMinutesForRibbon(day, date, live.workedMinutes);
+  const workSegments = allocateWorkRibbon(live.work, prem);
+
+  const timedLeaves = [];
+  for (const l of leaveRecords) {
+    if (!l.fromTime || !l.thruTime) continue;
+    const raw = minutesOf(l.fromTime);
+    if (raw == null) continue;
+    const a = canonicalNear(raw, anchor);
+    const b = canonicalAfter(minutesOf(l.thruTime), a);
+    if (b != null) timedLeaves.push({ kind: 'leave', start: a, end: b, leave: l });
+  }
+
+  let conflictMinutes = 0;
+  for (const l of timedLeaves) {
+    let inter = 0;
+    for (const s of workSegments) inter += overlap(l.start, l.end, s.start, s.end);
+    conflictMinutes += inter;
+    l.conflict = inter > 0.5;
+  }
+
+  const items = [...workSegments];
+  if (live.lunch) items.push({ kind: 'lunch', start: live.lunch[0], end: live.lunch[1] });
+  items.push(...timedLeaves);
+
+  const rawSe = minutesOf(day.schedEnd);
+  const se = scheduleStart != null && rawSe != null ? canonicalAfter(rawSe, scheduleStart) : null;
+  let min = day.status === 'off' ? null : scheduleStart;
+  let max = day.status === 'off' ? null : se;
+  for (const x of items) {
+    min = min == null ? x.start : Math.min(min, x.start);
+    max = max == null ? x.end : Math.max(max, x.end);
+  }
+
+  if (min == null || max == null || !items.length) {
+    el.innerHTML = `
+      <div class="tc-glance-card">
+        <div class="tc-glance-head">
+          <div>
+            <div class="tc-glance-title">At-a-glance day ribbon</div>
+            <div class="tc-glance-date">${date}</div>
+          </div>
+        </div>
+        <div class="tc-glance-note">Stamp or enter punches (or timed leave) to visualize your chronological tour ribbon.</div>
+      </div>
+    `;
+    return;
+  }
+
+  if (max - min < 60) max = min + 60;
+  const span = max - min;
+  const pct = v => Math.max(0, Math.min(100, ((v - min) / span) * 100));
+
+  const ordered = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
+  const segmentHtml = ordered.map(x => `
+    <div class="tc-ribbon-segment ${x.kind}${x.conflict ? ' conflict' : ''}"
+      style="left:${pct(x.start).toFixed(2)}%;width:${Math.max(0.4, pct(x.end) - pct(x.start)).toFixed(2)}%"
+      title="${x.kind.toUpperCase()}: ${minuteLabel(x.start)} – ${minuteLabel(x.end)}"></div>
+  `).join('');
+
+  const six = bt == null ? null : canonicalNear(bt, anchor) + 360;
+  const sixHtml = six != null && six >= min && six <= max
+    ? `<div class="tc-six-hour-marker" style="left:${pct(six).toFixed(2)}%" title="6-hour lunch threshold"></div>`
+    : '';
+
+  const d = new Date();
+  const nowMin = date === todayIso() ? canonicalNear(d.getHours() * 60 + d.getMinutes(), anchor) : null;
+  const nowHtml = nowMin != null && nowMin >= min && nowMin <= max
+    ? `<div class="tc-now-marker" style="left:${pct(nowMin).toFixed(2)}%" title="Current time"></div>`
+    : '';
+
+  const lunchMinutes = live.lunch ? live.lunch[1] - live.lunch[0] : 0;
+  const accounted = Math.max(0, live.workedMinutes / 60 + totalLeave - conflictMinutes / 60);
+  const legend = [];
+  if (prem.regular > 0) legend.push(['regular', 'Regular', prem.regular / 60]);
+  if (totalLeave > 0) legend.push(['leave', 'Leave', totalLeave]);
+  if (lunchMinutes > 0) legend.push(['lunch', 'Lunch', lunchMinutes / 60]);
+  if (prem.ot > 0) legend.push(['ot', 'OT', prem.ot / 60]);
+  if (prem.pot > 0) legend.push(['pot', 'Penalty OT', prem.pot / 60]);
+
+  const timedLeaveHours = timedLeaves.reduce((s, x) => s + (x.end - x.start) / 60, 0);
+  const untimedLeave = Math.max(0, totalLeave - timedLeaveHours);
+  let note = 'Chronological tour view (amber marker = 6h from BT).';
+  if (untimedLeave > 0.01) note += ` ${untimedLeave.toFixed(2)}h untimed leave included in total.`;
+  if (conflictMinutes > 0.5) note += ` Review ${Math.round(conflictMinutes)}m where timed leave overlaps work punches.`;
+
+  el.innerHTML = `
+    <div class="tc-glance-card">
+      <div class="tc-glance-head">
+        <div>
+          <div class="tc-glance-title">At-a-glance day ribbon</div>
+          <div class="tc-glance-date tabular">${date}</div>
+        </div>
+        <div class="tc-glance-total tabular">${accounted.toFixed(2)}h accounted · ${lunchMinutes ? Math.round(lunchMinutes) + 'm lunch' : 'no lunch'}</div>
+      </div>
+      <div class="tc-ribbon-wrap">
+        <div class="tc-ribbon-track">${segmentHtml}${sixHtml}${nowHtml}</div>
+        <div class="tc-time-scale tabular"><span>${minuteLabel(min)}</span><span>${minuteLabel(max)}</span></div>
+      </div>
+      <div class="tc-time-legend tabular">
+        ${legend.map(([kind, label, val]) => `<span><i class="tc-swatch ${kind}"></i>${label} ${val.toFixed(2)}h</span>`).join('')}
+      </div>
+      <div class="tc-glance-note${conflictMinutes > 0.5 ? ' warn' : ''}">${escHtml(note)}</div>
+    </div>
+  `;
+}
+
+function renderToday() {
+  const date = activeDate();
+  const day = getDay(date);
+  const template = weeklyScheduleForDay(parseDate(date).getDay());
+  const pp = payPeriodFor(date);
+
+  document.getElementById('dayPayPeriod').textContent = `PP${pad(pp.pp)}-WK${pp.week} (${pp.key}) · ${pp.periodStart} to ${pp.periodEnd}`;
+  const hdrBadge = document.getElementById('headerPpBadge');
+  if (hdrBadge) hdrBadge.textContent = `PP${pad(pp.pp)}-WK${pp.week}`;
+
+  document.getElementById('schedStart').value = formatClock(day.schedStart);
+  document.getElementById('schedEnd').value = formatClock(day.schedEnd);
+  document.getElementById('dayLunch').value = Number(day.lunchMinutes ?? template.lunchMinutes);
+  document.getElementById('dayStatus').value = day.status;
+
+  const startMinutes = minutesOf(day.schedStart);
+  const lunch = Number(day.lunchMinutes ?? template.lunchMinutes ?? 30);
+  const suggestion = offset => {
+    if (startMinutes == null || day.status === 'off') return '';
+    const total = mod(startMinutes + offset, 1440);
+    return `${pad(Math.floor(total / 60))}:${pad(Math.floor(total % 60))}:00`;
+  };
+  const suggestions = {
+    beginTour: day.status === 'off' ? '' : day.schedStart,
+    outLunch: suggestion(360),
+    inLunch: suggestion(360 + lunch),
+    endTour: day.status === 'off' ? '' : day.schedEnd
+  };
+
+  for (const id of PUNCH_ORDER) renderPunchField(id, day[id], suggestions[id]);
+
+  // Highlight Next Ring & Configure Hero Stamp Action
+  const nextPunch = PUNCH_ORDER.find(k => !day[k]) || null;
+  document.querySelectorAll('.punch-card').forEach(card => {
+    card.classList.toggle('is-next', card.dataset.punch === nextPunch);
+  });
+
+  const c = calcDay(day);
+  const heroEyebrow = document.getElementById('heroPunchEyebrow');
+  const heroStatus = document.getElementById('heroPunchStatus');
+  const heroBtn = document.getElementById('heroStampBtn');
+
+  if (nextPunch) {
+    const [code, label] = PUNCH_LABELS[nextPunch];
+    heroEyebrow.textContent = `Next Ring · ${label} (${code})`;
+    if (day.beginTour) {
+      heroStatus.textContent = `BT ${formatClockShort(day.beginTour)} (${formatUspsFromClock(day.beginTour)}) · ${varianceText(c.startVariance)}`;
+    } else if (day.status === 'off') {
+      heroStatus.textContent = 'Nonscheduled day — punches count toward NS overtime';
+    } else {
+      heroStatus.textContent = `Scheduled ${formatClockShort(day.schedStart)} – ${formatClockShort(day.schedEnd)} (${lunch}m lunch)`;
+    }
+    heroBtn.disabled = false;
+    heroBtn.dataset.targetPunch = nextPunch;
+    heroBtn.textContent = `Stamp ${code} Now`;
+  } else {
+    heroEyebrow.textContent = 'Tour Complete · All 4 Rings Recorded';
+    heroStatus.textContent = `Worked ${fmtMinutes(c.worked)} · OT ${fmtHours(c.regularOt)} · POT ${fmtHours(c.penaltyOt)}`;
+    heroBtn.disabled = true;
+    heroBtn.dataset.targetPunch = '';
+    heroBtn.textContent = 'All Rings Stamped ✓';
+  }
+
+  // Schedule Accordion Summary
+  const statusMap = { work: 'Workday', off: 'Nonscheduled', training: 'Training', changed: 'Changed schedule' };
+  const compactEl = document.getElementById('todayScheduleCompact');
+  if (compactEl) {
+    compactEl.textContent = day.status === 'off'
+      ? 'Nonscheduled day'
+      : `${formatClockShort(day.schedStart)} – ${formatClockShort(day.schedEnd)} · ${statusMap[day.status] || day.status}`;
+  }
+  const schedSummary = document.getElementById('todayScheduleSummary');
+  if (schedSummary) {
+    schedSummary.innerHTML = `<span class="tag">${day.scheduleSource === 'weekly' ? 'Weekly schedule' : 'Custom date schedule'}</span>`;
+  }
+
+  // Daily Metrics (Hours + Minutes AND USPS Hundredths conversion)
+  const workedParts = formatDurationParts(c.worked);
+  document.getElementById('workedMetric').textContent = c.worked == null ? '--' : workedParts.hrMin;
+  const workedSub = document.getElementById('workedMetricSub');
+  if (workedSub) workedSub.textContent = c.worked == null ? '' : workedParts.sub;
+
+  const lunchParts = formatDurationParts(c.lunch);
+  document.getElementById('lunchMetric').textContent = c.lunch == null ? '--' : lunchParts.hrMin;
+  const lunchSub = document.getElementById('lunchMetricSub');
+  if (lunchSub) lunchSub.textContent = c.lunch == null ? '' : lunchParts.sub;
+
+  const varParts = varianceDetailParts(c.startVariance);
+  const lateEl = document.getElementById('lateMetric');
+  lateEl.textContent = varParts.primary;
+  lateEl.className = c.startVariance == null ? '' : (c.startVariance < -0.5 ? 'variance-early' : c.startVariance > 0.5 ? 'variance-late' : 'variance-ontime');
+  const lateSub = document.getElementById('lateMetricSub');
+  if (lateSub) lateSub.textContent = varParts.sub;
+
+  document.getElementById('straightMetric').textContent = fmtHours(c.straight);
+  document.getElementById('otMetric').textContent = fmtHours(c.regularOt);
+  document.getElementById('penaltyMetric').textContent = fmtHours(c.penaltyOt);
+  document.getElementById('nightMetric').textContent = fmtHours(c.nightHours);
+
+  // Premium Override Accordion
+  document.getElementById('premiumOverride').checked = day.premiumOverride;
+  document.getElementById('premiumOverrideSummary').textContent = day.premiumOverride ? 'Manual override active' : 'Automatic';
+  for (const [id, val] of [['regularOt', c.regularOt], ['penaltyOt', c.penaltyOt], ['nightHours', c.nightHours]]) {
+    const el = document.getElementById(id);
+    el.value = val == null ? '' : Number(val).toFixed(2);
+    el.readOnly = !day.premiumOverride;
+    el.classList.toggle('read-only', !day.premiumOverride);
+  }
+
+  renderPostalWeekTracker(date);
+  renderChronologicalGlance();
+  renderTimers();
+  renderAlerts();
+}
+
+function commitPunchInput(id, isUsps) {
+  const el = document.getElementById(isUsps ? id + 'UspsInput' : id);
+  if (!el) return;
+  const raw = el.value.trim();
+  const value = isUsps ? uspsToClock(raw) : parseClockText(raw);
+  if (raw && !value) {
+    el.classList.add('field-error');
+    showToast(isUsps ? 'Enter USPS hundredths like 05.00 or 13.50' : 'Enter clock time like 5:00 AM, 05:00, or 1330', 'bad');
+    return;
+  }
+  el.classList.remove('field-error');
+  const day = getDay(activeDate());
+  day[id] = value || '';
+  queueSave();
+  renderToday();
+  renderCalendar();
+}
+
+/* ==================== LIVE TIMERS ==================== */
+function timerElapsed(timer) {
+  return Math.max(0, Number(timer.accumulatedMs || 0) + (timer.active && timer.startedAt ? Date.now() - Number(timer.startedAt) : 0));
+}
+
+function timerText(ms) {
+  let total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600); total %= 3600;
+  const m = Math.floor(total / 60), s = total % 60;
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+function timerMutate(kind, action) {
+  const timer = state.timers[kind];
+  if (!timer) return;
+  if (action === 'start' && !timer.active) {
+    timer.active = true;
+    timer.startedAt = Date.now();
+  } else if (action === 'stop' && timer.active) {
+    timer.accumulatedMs = timerElapsed(timer);
+    timer.active = false;
+    timer.startedAt = null;
+  } else if (action === 'reset') {
+    timer.active = false;
+    timer.startedAt = null;
+    timer.accumulatedMs = 0;
+  }
+  queueSave();
+  renderTimers();
+}
+
+function renderTimers() {
+  for (const kind of ['tour', 'lunch']) {
+    const timer = state.timers?.[kind] || TIMER_DEFAULTS[kind];
+    const display = document.getElementById(kind + 'TimerDisplay');
+    const card = document.getElementById(kind + 'TimerCard');
+    const status = document.getElementById(kind + 'TimerStatus');
+    const elapsed = timerElapsed(timer);
+    if (display) display.textContent = timerText(elapsed);
+    card?.classList.toggle('active', Boolean(timer.active));
+    if (status) {
+      status.textContent = timer.active
+        ? `Running since ${new Date(Number(timer.startedAt)).toLocaleTimeString()}`
+        : (elapsed > 0 ? `Paused · ${timerText(elapsed)}` : 'Stopped');
+    }
+  }
+
+  // Global Header Active Timer Pill
+  const pill = document.getElementById('headerTimerPill');
+  const pillText = document.getElementById('headerTimerText');
+  const activeKind = state.timers?.lunch?.active ? 'lunch' : (state.timers?.tour?.active ? 'tour' : null);
+  if (pill && pillText) {
+    if (activeKind) {
+      pill.classList.remove('hidden');
+      pillText.textContent = `${activeKind === 'lunch' ? 'Lunch' : 'Tour'} ${timerText(timerElapsed(state.timers[activeKind]))}`;
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+}
+
+/* ==================== DASHBOARD ALERTS ==================== */
+function renderAlerts() {
+  const now = parseDate(todayIso());
+  const alerts = [];
+  for (const c of state.fmlaCases) {
+    if (!c.expiry) continue;
+    const days = Math.ceil((parseDate(c.expiry) - now) / 86400000);
+    if (days < 0) {
+      alerts.push({ kind: 'bad', text: `FMLA case "${c.name}" expired ${Math.abs(days)} day(s) ago on ${c.expiry}.` });
+    } else if (days <= Number(c.reminder || 30)) {
+      alerts.push({ kind: days <= 7 ? 'bad' : '', text: `FMLA case "${c.name}" expires in ${days} day(s) (${c.expiry}) — renewal window active.` });
+    }
+  }
+  document.getElementById('dashboardAlerts').innerHTML = alerts.map(a => `<div class="alert ${a.kind}">${escHtml(a.text)}</div>`).join('');
+}
+
+/* ==================== 2. CALCULATORS ==================== */
+function parseCalcTime(id) {
+  const format = document.getElementById('calcFormat').value;
+  const v = document.getElementById(id).value;
+  return format === 'usps' ? uspsToClock(v) : parseClockText(v);
+}
+
+function convertCalcFormat(newFormat) {
+  const ids = ['calcSchedStart', 'calcActualStart', 'calcSchedEnd', 'calcOutLunch', 'calcInLunch'];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    const oldFormat = newFormat === 'usps' ? 'clock' : 'usps';
+    const canonical = oldFormat === 'clock' ? parseClockText(el.value) : uspsToClock(el.value);
+    if (canonical) el.value = newFormat === 'usps' ? formatUspsFromClock(canonical) : formatClock(canonical);
+    el.placeholder = newFormat === 'usps' ? '05.27' : '5:27 AM';
+  }
+  calcMakeup();
+}
+
+function calculatorSourceDate() {
+  return document.getElementById('calcSourceDate')?.value || activeDate();
+}
+
+function fillCalculatorFromDate(date) {
+  const source = document.getElementById('calcSourceInfo');
+  const day = state.days[date];
+  const s = effectiveScheduleForDate(date);
+  const format = document.getElementById('calcFormat').value;
+  const display = v => (!v ? '' : format === 'usps' ? formatUspsFromClock(v) : formatClock(v));
+
+  document.getElementById('calcSchedStart').value = display(s.start);
+  document.getElementById('calcActualStart').value = display(day?.beginTour || '');
+  document.getElementById('calcSchedEnd').value = display(s.end);
+  document.getElementById('calcOutLunch').value = display(day?.outLunch || '');
+  document.getElementById('calcInLunch').value = display(day?.inLunch || '');
+  document.getElementById('calcNormalLunch').value = Number(s.lunchMinutes || 30);
+
+  if (source) source.textContent = day ? `Loaded saved timecard: ${date}` : `Loaded ${s.isNonScheduled ? 'nonscheduled' : 'weekly'} template: ${date}`;
+  const picker = document.getElementById('calcSourceDate');
+  if (picker) picker.value = date;
+  calcMakeup();
+}
+
+function clearCalculatorInputs() {
+  for (const id of ['calcActualStart', 'calcOutLunch', 'calcInLunch']) document.getElementById(id).value = '';
+  document.getElementById('calcSourceInfo').textContent = 'Scenario cleared (scheduled times preserved).';
+  calcMakeup();
+}
+
+function calcMakeup() {
+  const ss = minutesOf(parseCalcTime('calcSchedStart'));
+  const actual = minutesOf(parseCalcTime('calcActualStart'));
+  const se = minutesOf(parseCalcTime('calcSchedEnd'));
+  const o = minutesOf(parseCalcTime('calcOutLunch'));
+  const i = minutesOf(parseCalcTime('calcInLunch'));
+  const normal = Math.max(0, Number(document.getElementById('calcNormalLunch').value || 0));
+
+  const variance = signedDelta(actual, ss);
+  let lunch = null;
+  if (o != null && i != null) {
+    let i2 = i;
+    while (i2 < o) i2 += 1440;
+    lunch = Math.max(0, i2 - o);
+  }
+  const recovered = lunch == null ? 0 : Math.max(0, normal - lunch);
+  const balance = variance == null ? null : variance - recovered;
+  const personalEnd = (se == null || balance == null) ? null : se + balance;
+
+  const stdClock = se == null ? null : clockFromMinute(se);
+  const persClock = personalEnd == null ? null : clockFromMinute(personalEnd);
+
+  const varParts = varianceDetailParts(variance);
+  const varEl = document.getElementById('calcLate');
+  varEl.textContent = varParts.primary;
+  varEl.className = variance == null ? '' : (variance < -0.5 ? 'variance-early' : variance > 0.5 ? 'variance-late' : 'variance-ontime');
+  const varSubEl = document.getElementById('calcLateSub');
+  if (varSubEl) varSubEl.textContent = varParts.sub;
+
+  const lunchUsedParts = formatDurationParts(lunch);
+  document.getElementById('calcLunchUsed').textContent = lunch == null ? '--' : lunchUsedParts.hrMin;
+  const lunchUsedSub = document.getElementById('calcLunchUsedSub');
+  if (lunchUsedSub) lunchUsedSub.textContent = lunch == null ? '' : lunchUsedParts.sub;
+
+  const recParts = formatDurationParts(recovered);
+  document.getElementById('calcRecovered').textContent = recParts.hrMin;
+  const recSub = document.getElementById('calcRecoveredSub');
+  if (recSub) recSub.textContent = recParts.sub;
+
+  const balEl = document.getElementById('calcRemaining');
+  const balSub = document.getElementById('calcRemainingSub');
+  balEl.className = '';
+  if (balance == null) {
+    balEl.textContent = '--';
+    if (balSub) balSub.textContent = '';
+  } else if (balance > 0.5) {
+    const bp = formatDurationParts(balance);
+    balEl.textContent = `${bp.hrMin} owed`;
+    balEl.className = 'variance-owed';
+    if (balSub) balSub.textContent = `+${bp.uspsVal.toFixed(2)} hr · ${bp.totalMin} min`;
+  } else if (balance < -0.5) {
+    const bp = formatDurationParts(Math.abs(balance));
+    balEl.textContent = `${bp.hrMin} early credit`;
+    balEl.className = 'variance-credit';
+    if (balSub) balSub.textContent = `-${bp.uspsVal.toFixed(2)} hr · ${bp.totalMin} min`;
+  } else {
+    balEl.textContent = '0 hr 00 min';
+    if (balSub) balSub.textContent = '0.00 hr · 0 min';
+  }
+
+  document.getElementById('calcStandardEnd').textContent = stdClock ? formatClock(stdClock) : '--';
+  document.getElementById('calcEnd').textContent = persClock ? formatClock(persClock) : '--';
+  document.getElementById('calcEndUsps').textContent = persClock ? formatUspsFromClock(persClock) : '--';
+}
+
+function renderCalculators() {
+  const u = document.getElementById('uspsInput').value.trim();
+  document.getElementById('uspsResult').textContent = u ? (formatClock(uspsToClock(u)) || 'Invalid USPS time') : '--:--:--';
+  const c = parseClockText(document.getElementById('clockInput').value);
+  document.getElementById('clockResult').textContent = c ? formatUspsFromClock(c) : '--';
+  calcMakeup();
+  updatePartialCalculator();
+}
+
+/* ==================== 3. CALENDAR VIEW ==================== */
+function renderUpcomingHolidays() {
+  const list = document.getElementById('upcomingHolidayList');
+  if (!list) return;
+  const today = todayIso();
+  const yr = parseDate(today).getFullYear();
+  const all = [...uspsHolidays(yr), ...uspsHolidays(yr + 1)]
+    .filter(h => h.observed >= today || h.actual >= today)
+    .slice(0, 4)
+    .map(h => {
+      const custom = state.holidays.find(x => x.actual === h.actual);
+      return custom ? { ...h, observed: custom.observed, name: custom.name, custom: true } : h;
+    });
+  list.innerHTML = all.map(h => {
+    const d = parseDate(h.actual);
+    const days = Math.max(0, dateDiff(h.observed, today));
+    return `
+      <div class="holiday-upcoming">
+        <div class="holiday-date-badge">
+          <span>${d.toLocaleDateString(undefined, { month: 'short' })}</span>
+          <b>${d.getDate()}</b>
+        </div>
+        <div>
+          <div style="font-weight:800;font-size:13.5px">${escHtml(h.name)}</div>
+          <div class="smalltext muted">Actual ${h.actual} · Observed ${h.observed}</div>
+        </div>
+        <div class="holiday-countdown tabular">${days === 0 ? 'Today' : `${days}d`}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCalendar() {
+  const y = calendarCursor.getFullYear(), m = calendarCursor.getMonth();
+  document.getElementById('calendarTitle').textContent = calendarCursor.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+  const grid = document.getElementById('calendarGrid');
+  grid.innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="dow">${x}</div>`).join('');
+
+  const first = new Date(y, m, 1, 12);
+  const start = addDays(first, -first.getDay());
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i), iso = isoDate(d);
+    const day = state.days[iso], calc = day ? calcDay(day) : null;
+    const leaves = state.leaves.filter(x => x.date === iso);
+    const holiday = holidayForDate(iso);
+    const entries = state.entries.filter(e => e.date === iso);
+    const cases = state.fmlaCases.filter(c => c.expiry === iso || (c.expiry && isoDate(addDays(parseDate(c.expiry), -Number(c.reminder || 30))) === iso));
+    const pp = payPeriodFor(iso);
+    const payday = isPayday(iso);
+    const ppStart = pp.periodStart === iso;
+    const unavailable = leaves.some(l => l.unavailable);
+    const sched = effectiveScheduleForDate(iso);
+
+    const dots = [];
+    if (day?.beginTour) dots.push('work');
+    if (calc?.late > 0.5) dots.push('late');
+    if (leaves.some(l => Number(l.hours || 0) > 0)) dots.push('leave');
+    if (leaves.some(l => String(leaveProtection(l) || '').startsWith('fmla')) || cases.length) dots.push('fmla');
+    if (holiday) dots.push('holiday');
+    if (entries.length) dots.push('note');
+
+    const cls = [
+      'day',
+      d.getMonth() !== m ? 'other' : '',
+      iso === todayIso() ? 'today' : '',
+      pp.pp % 2 === 1 ? 'pp-gold' : '',
+      holiday ? 'holiday-day' : '',
+      payday ? 'payday' : '',
+      unavailable ? 'unavailable' : ''
+    ].filter(Boolean).join(' ');
+
+    grid.insertAdjacentHTML('beforeend', `
+      <button type="button" class="${cls}" data-date="${iso}">
+        <div class="num">${d.getDate()}</div>
+        <div class="pp tabular">PP${pad(pp.pp)}-W${pp.week}</div>
+        ${ppStart ? `<span class="pp-start">PP${pad(pp.pp)}</span>` : ''}
+        ${payday ? '<span class="payday-mark">PAY</span>' : ''}
+        ${holiday ? '<span class="holiday-mark">H</span>' : (sched.isNonScheduled ? '<span class="calendar-ns">NS</span>' : '')}
+        <div class="dots">${[...new Set(dots)].map(x => `<span class="dot ${x}"></span>`).join('')}</div>
+      </button>
+    `);
+  }
+  grid.querySelectorAll('.day').forEach(b => b.addEventListener('click', () => openDayDialog(b.dataset.date)));
+  renderUpcomingHolidays();
+}
+
+function openDayDialog(date) {
+  const day = state.days[date];
+  const leaves = state.leaves.filter(x => x.date === date);
+  const entries = state.entries.filter(e => e.date === date);
+  const holiday = holidayForDate(date);
+  const pp = payPeriodFor(date);
+
+  document.getElementById('dialogTitle').textContent = `${date} · PP${pad(pp.pp)}-WK${pp.week}`;
+  let body = '';
+  if (day && (day.beginTour || day.endTour)) {
+    const c = calcDay(day);
+    const punch = (label, key) => `
+      <div class="report-punch">
+        <span>${label}</span>
+        <b class="tabular">${day[key] ? `${formatClockShort(day[key])} · ${formatUspsFromClock(day[key])}` : 'Missing'}</b>
+      </div>
+    `;
+    body += `
+      <div class="smalltext muted" style="margin-bottom:8px">Schedule: ${formatClockShort(day.schedStart)} – ${formatClockShort(day.schedEnd)}</div>
+      <div class="leave-entry-grid">${punch('BT', 'beginTour')}${punch('OL', 'outLunch')}${punch('IL', 'inLunch')}${punch('ET', 'endTour')}</div>
+      <p class="smalltext" style="margin:10px 0"><b>Worked:</b> ${fmtMinutes(c.worked)} · <b>OT:</b> ${fmtHours(c.regularOt)} · <b>POT:</b> ${fmtHours(c.penaltyOt)} · <b>Night:</b> ${fmtHours(c.nightHours)}</p>
+    `;
+  } else {
+    body += `<p class="smalltext muted">No clock rings recorded yet for ${date}.</p>`;
+  }
+
+  if (isPayday(date)) body += `<p><span class="tag">Pay day</span></p>`;
+  if (holiday) body += `<p><span class="tag holiday">Holiday</span> ${escHtml(holiday.name)} (${holiday.actual === date ? 'actual' : 'observed'})</p>`;
+  if (leaves.length) {
+    body += leaves.map(l => `
+      <div class="callout info" style="margin:8px 0">
+        <b>${escHtml(leaveDisplay(l))}</b> — ${Number(l.hours || 0).toFixed(2)} h${l.fromTime && l.thruTime ? ` (${formatClockShort(l.fromTime)}–${formatClockShort(l.thruTime)})` : ''}
+        ${l.note ? `<div class="smalltext" style="margin-top:4px">${escHtml(l.note)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+  if (entries.length) body += `<p class="smalltext"><b>${entries.length}</b> timeline entry / photo attachment(s).</p>`;
+  body += `<div class="row" style="margin-top:12px"><button type="button" class="btn" id="dialogOpenDateBtn">Open in Today</button><button type="button" class="btn secondary" id="dialogOpen1260Btn">PS Form 1260</button><button type="button" class="btn outline" id="dialogOpenTimelineBtn">Open Timeline</button></div>`;
+
+  const bodyEl = document.getElementById('dialogBody');
+  bodyEl.innerHTML = body;
+  bodyEl.querySelector('#dialogOpenDateBtn')?.addEventListener('click', () => {
+    document.getElementById('dayDialog').close();
+    setActiveDate(date, 'today');
+  });
+  bodyEl.querySelector('#dialogOpen1260Btn')?.addEventListener('click', () => {
+    document.getElementById('dayDialog').close();
+    open1260Dialog(date);
+  });
+  bodyEl.querySelector('#dialogOpenTimelineBtn')?.addEventListener('click', () => {
+    document.getElementById('dayDialog').close();
+    setActiveDate(date, 'timelineView');
+  });
+  document.getElementById('dayDialog').showModal();
+}
+
+/* ==================== 4. TIMELINE & PHOTO EVIDENCE ==================== */
+function dateKind(type) {
+  const t = String(type || '').toLowerCase();
+  if (t.includes('safety')) return 'safety';
+  if (t.includes('equipment')) return 'equipment';
+  if (t.includes('leave')) return 'leave';
+  if (t.includes('comparison') || t.includes('ocr')) return 'comparison';
+  return 'note';
+}
+
+function renderDateStrip(selected = activeDate()) {
+  const strip = document.getElementById('timelineDateStrip');
+  if (!strip) return;
+  const center = parseDate(selected);
+  const days = [];
+  for (let offset = -4; offset <= 4; offset++) {
+    const d = addDays(center, offset), iso = isoDate(d);
+    days.push(`
+      <button class="date-chip ${iso === selected ? 'selected' : ''} ${iso === todayIso() ? 'today-chip' : ''}" type="button" data-date="${iso}">
+        <span class="weekday">${d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+        <span class="daynum tabular">${d.getDate()}</span>
+        <span class="month">${d.toLocaleDateString(undefined, { month: 'short' })}</span>
+      </button>
+    `);
+  }
+  strip.innerHTML = days.join('');
+}
+
+function renderTimeline(date) {
+  const list = state.entries
+    .filter(e => e.date === date)
+    .sort((a, b) => (parseClockText(a.time) || String(a.time || '')).localeCompare(parseClockText(b.time) || String(b.time || '')));
+  const el = document.getElementById('timeline');
+  if (!el) return;
+  renderDateStrip(date);
+  if (!list.length) {
+    el.innerHTML = '<div class="muted smalltext">No timeline entries for this date yet.</div>';
+    return;
+  }
+  el.innerHTML = list.map(e => {
+    const displayTime = formatClockShort(e.time) || formatClock(e.time) || e.time;
+    const uspsTime = formatUspsFromClock(e.time);
+    return `
+    <article class="release-event" data-kind="${dateKind(e.type)}">
+      <div class="release-event-card">
+        <div class="release-event-top">
+          <div>
+            <div class="release-event-type">${escHtml(e.type)}</div>
+            <div class="release-event-meta">Recorded ${new Date(e.createdAt).toLocaleString()}</div>
+          </div>
+          <div class="release-event-time tabular" style="text-align:right">
+            <div>${escHtml(displayTime)}</div>
+            ${uspsTime ? `<div class="smalltext muted mono">${escHtml(uspsTime)} USPS</div>` : ''}
+          </div>
+        </div>
+        ${e.text ? `<div class="release-event-text">${escHtml(e.text)}</div>` : ''}
+        ${e.images?.length ? `<div class="event-images">${e.images.map((x, idx) => {
+          const src = typeof x === 'string' ? x : x.data;
+          return `<button class="event-image-button no-print" type="button" data-open-img="${e.id}:${idx}"><img src="${src}" alt="Attachment ${idx + 1}" /></button>`;
+        }).join('')}</div>` : ''}
+        <div class="release-event-actions no-print">
+          ${e.images?.length ? `<span class="tag">${e.images.length} photo${e.images.length === 1 ? '' : 's'}</span>` : ''}
+          <button class="btn small danger" type="button" data-del-entry="${e.id}" style="margin-left:auto">Delete</button>
+        </div>
+      </div>
+    </article>
+  `;
+  }).join('');
+}
+
+function isHeic(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  return ext === 'heic' || ext === 'heif' || /hei[cf]/i.test(file.type || '');
+}
+
+function compressImage(file) {
+  if (isHeic(file)) {
+    return Promise.reject(new Error(`${file.name}: HEIC/HEIF is not decoded natively here — convert or share as JPG/PNG/WebP.`));
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image(), reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; };
+    reader.onerror = () => reject(new Error(`${file.name}: could not read file.`));
+    img.onerror = () => reject(new Error(`${file.name}: unsupported image format.`));
+    img.onload = () => {
+      const max = 1600;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve({ name: file.name, data: c.toDataURL('image/jpeg', 0.82) });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function addTimelineEntry() {
+  const date = document.getElementById('timelineDate')?.value || activeDate();
+  const timeInput = document.getElementById('entryTime');
+  const uspsInput = document.getElementById('entryTimeUsps');
+  const rawClock = timeInput?.value.trim() || '';
+  const rawUsps = uspsInput?.value.trim() || '';
+
+  let parsedTime = null;
+  if (!entryTimeLockedManual) {
+    parsedTime = rawClock ? parseClockText(rawClock) : `${nowTimeHm()}:00`;
+  } else if (entryTimeLastSource === 'usps') {
+    if (!rawUsps) {
+      uspsInput?.classList.add('field-error');
+      showToast('Enter USPS time like 08.25 or 13.50 (or tap Now).', 'bad');
+      return;
+    }
+    parsedTime = uspsToClock(rawUsps);
+    if (!parsedTime) {
+      uspsInput?.classList.add('field-error');
+      showToast('Enter valid USPS hundredths between 00.00 and 23.99.', 'bad');
+      return;
+    }
+  } else {
+    if (!rawClock) {
+      if (rawUsps && uspsToClock(rawUsps)) {
+        parsedTime = uspsToClock(rawUsps);
+      } else {
+        timeInput?.classList.add('field-error');
+        showToast('Complete both hours and minutes (or tap Now).', 'bad');
+        return;
+      }
+    } else {
+      parsedTime = parseClockText(rawClock);
+    }
+    if (!parsedTime) {
+      timeInput?.classList.add('field-error');
+      showToast('Choose a valid time (or tap Now).', 'bad');
+      return;
+    }
+  }
+  timeInput?.classList.remove('field-error');
+  uspsInput?.classList.remove('field-error');
+
+  const text = document.getElementById('entryText').value.trim();
+  const fileInput = document.getElementById('entryImages');
+  const files = [...(fileInput.files || [])];
+  if (!text && !files.length) {
+    showToast('Enter a note or attach a photo.', 'warn');
+    return;
+  }
+  const images = [];
+  for (const f of files) {
+    try {
+      images.push(await compressImage(f));
+    } catch (err) {
+      showToast(err.message, 'bad');
+    }
+  }
+  if (!text && !images.length) return;
+  state.entries.push({
+    id: uid(),
+    date,
+    time: parsedTime,
+    type: document.getElementById('entryType').value,
+    text,
+    images,
+    createdAt: new Date().toISOString()
+  });
+  document.getElementById('entryText').value = '';
+  fileInput.value = '';
+  document.getElementById('entryImagesLabel').textContent = 'Images are compressed locally before storage.';
+  refreshLiveEntryTime(true);
+  queueSave();
+  renderTimeline(date);
+  renderCalendar();
+  showToast('Timeline entry added.', 'good');
+}
+
+function openTimelineImage(entryId, index) {
+  const entry = state.entries.find(e => e.id === entryId);
+  const rawImg = entry?.images?.[index];
+  if (!rawImg) return;
+  const img = typeof rawImg === 'string' ? { data: rawImg, name: 'attachment.jpg' } : rawImg;
+  activeTimelineImage = { entry, img, index };
+  document.getElementById('imageViewer').src = img.data;
+  document.getElementById('imageDialogTitle').textContent = `${entry.type} · Photo ${index + 1}`;
+  document.getElementById('imageDialogMeta').textContent = `${entry.date} at ${entry.time}`;
+  document.getElementById('imageActionStatus').textContent = '';
+  document.getElementById('imageDialog').showModal();
+}
+
+/* ==================== 5. LEAVE, PARTIAL LEAVE & PS FORM 3971 ==================== */
+function syncTimePair(clockId, uspsId, source, callback) {
+  const clock = document.getElementById(clockId), usps = document.getElementById(uspsId);
+  if (!clock || !usps) return null;
+  let value = '';
+  if (source === 'usps') {
+    value = uspsToClock(usps.value);
+    if (usps.value.trim() && !value) { usps.classList.add('field-error'); return null; }
+    usps.classList.remove('field-error');
+    clock.value = value ? formatClock(value) : '';
+  } else {
+    value = parseClockText(clock.value);
+    if (clock.value.trim() && !value) { clock.classList.add('field-error'); return null; }
+    clock.classList.remove('field-error');
+    usps.value = value ? formatUspsFromClock(value) : '';
+  }
+  if (callback) callback();
+  return value || '';
+}
+
+function pairValue(clockId, uspsId) {
+  const c = document.getElementById(clockId), u = document.getElementById(uspsId);
+  if (!c || !u) return '';
+  if (c.value.trim()) return parseClockText(c.value) || null;
+  if (u.value.trim()) return uspsToClock(u.value) || null;
+  return '';
+}
+
+function intervalHours(from, to) {
+  const a = minutesOf(from), b = minutesOf(to);
+  if (a == null || b == null) return null;
+  return Math.max(0, canonicalAfter(b, a) - a) / 60;
+}
+
+function syncLeaveLunchBaselineForDate(date) {
+  const s = effectiveScheduleForDate(date || todayIso());
+  const lunchInput = document.getElementById('leaveLunchMinutes');
+  if (lunchInput && !lunchInput.dataset.userEdited) {
+    lunchInput.value = s.isNonScheduled ? 0 : Number(s.lunchMinutes ?? state.settings.lunchMinutes ?? 30);
+  }
+}
+
+function isCurrentLeavePartialDay() {
+  const date = document.getElementById('leaveStart')?.value || activeDate();
+  const schedHours = scheduledHoursForDate(date) || 8;
+  const from = pairValue('leaveFromClock', 'leaveFromUsps');
+  const thru = pairValue('leaveThruClock', 'leaveThruUsps');
+  const mode = document.getElementById('leaveLunchMode')?.value || 'auto';
+  const lunchMin = document.getElementById('leaveLunchMinutes')?.value;
+  const manualVal = document.getElementById('leaveManualHours')?.value;
+  const hasManual = manualVal != null && String(manualVal).trim() !== '' && isFinite(Number(manualVal));
+
+  if (from && thru) {
+    const calc = calcTimedLeaveHours(date, from, thru, {
+      mode,
+      lunchMinutesOverride: lunchMin,
+      manualHours: manualVal
+    });
+    if (calc && isFinite(calc.finalHours)) {
+      return calc.finalHours > 0 && calc.finalHours < schedHours - 0.02;
+    }
+    return true;
+  }
+  if (hasManual) {
+    const mh = Number(manualVal);
+    return mh > 0 && mh < schedHours - 0.02;
+  }
+  const daily = Number(document.getElementById('leaveDailyHours')?.value || 8);
+  return daily > 0 && daily < schedHours - 0.02;
+}
+
+function syncOfficialLeaveCode(resetManual = false) {
+  const codeEl = document.getElementById('leaveCode');
+  const hintEl = document.getElementById('leaveCodeHint');
+  if (!codeEl) return;
+  if (resetManual) delete codeEl.dataset.userEdited;
+
+  const charge = document.getElementById('leaveCharge')?.value || 'annual';
+  const reason = document.getElementById('leaveReason')?.value || 'vacation';
+  const protection = document.getElementById('leaveProtection')?.value || 'none';
+  const isPartialDay = isCurrentLeavePartialDay();
+
+  const resolved = resolveUspsLeaveCode({ charge, reason, protection, isPartialDay });
+  if (!codeEl.dataset.userEdited) {
+    codeEl.value = resolved.code;
+  }
+  if (hintEl) {
+    hintEl.textContent = codeEl.dataset.userEdited
+      ? `Custom override (official: ${resolved.code || '--'} — ${resolved.label})`
+      : `${resolved.label} · editable`;
+  }
+}
+
+function updatePartialStatus() {
+  const from = pairValue('leaveFromClock', 'leaveFromUsps');
+  const thru = pairValue('leaveThruClock', 'leaveThruUsps');
+  const status = document.getElementById('partialLeaveStatus');
+  if (!status) return;
+  const date = document.getElementById('leaveStart')?.value || activeDate();
+  const mode = document.getElementById('leaveLunchMode')?.value || 'auto';
+  const lunchMin = document.getElementById('leaveLunchMinutes')?.value;
+  const manualVal = document.getElementById('leaveManualHours')?.value;
+
+  if (from === null || thru === null) {
+    status.textContent = 'Invalid time format in partial interval.';
+    status.className = 'partial-leave-status bad';
+    return;
+  }
+  if (!from && !thru) {
+    const hasManual = manualVal != null && String(manualVal).trim() !== '';
+    status.textContent = hasManual
+      ? `Manual hours override active: ${Number(manualVal).toFixed(2)} h per scheduled day.`
+      : `Full / multi-day mode. Scheduled lunch (${Number(lunchMin || 0)} min) is already excluded from scheduled work hours.`;
+    status.className = hasManual ? 'partial-leave-status good' : 'partial-leave-status';
+    return;
+  }
+  if (!from || !thru) {
+    status.textContent = 'Enter both From and Thru for a timed partial-day request.';
+    status.className = 'partial-leave-status bad';
+    return;
+  }
+
+  const calc = calcTimedLeaveHours(date, from, thru, {
+    mode,
+    lunchMinutesOverride: lunchMin,
+    manualHours: manualVal
+  });
+  if (!calc) return;
+  const netParts = formatDurationParts(calc.finalHours * 60);
+  const lunchNote = calc.deductedLunchMinutes > 0
+    ? ` (${Math.round(calc.deductedLunchMinutes)}m unpaid lunch deducted)`
+    : ' (no lunch deducted)';
+  const overrideNote = calc.isManualOverride ? ` [Manual override; auto was ${calc.calculatedHours.toFixed(2)} h]` : '';
+  status.textContent = `${formatClockShort(from)} to ${formatClockShort(thru)} → ${calc.finalHours.toFixed(2)} h (${netParts.hrMin})${lunchNote}${overrideNote}`;
+  status.className = 'partial-leave-status good';
+}
+
+function updatePartialCalculator() {
+  const from = pairValue('calcLeaveFromClock', 'calcLeaveFromUsps');
+  const thru = pairValue('calcLeaveThruClock', 'calcLeaveThruUsps');
+  const out = document.getElementById('calcPartialLeaveHours');
+  const sub = document.getElementById('calcPartialLeaveSub');
+  if (!out) return;
+  if (!from || !thru) {
+    out.textContent = '--';
+    if (sub) sub.textContent = '';
+    return;
+  }
+  const date = activeDate();
+  const mode = document.getElementById('calcLeaveLunchMode')?.value || 'auto';
+  const lunchMin = document.getElementById('calcLeaveLunchMin')?.value;
+  const calc = calcTimedLeaveHours(date, from, thru, { mode, lunchMinutesOverride: lunchMin });
+  if (!calc) {
+    out.textContent = '--';
+    if (sub) sub.textContent = '';
+    return;
+  }
+  const parts = formatDurationParts(calc.finalHours * 60);
+  out.textContent = `${calc.finalHours.toFixed(2)} h  (${parts.hrMin})`;
+  if (sub) {
+    const rawParts = formatDurationParts(calc.rawSpanMinutes);
+    sub.textContent = calc.deductedLunchMinutes > 0
+      ? `Clock span ${rawParts.hrMin} − ${Math.round(calc.deductedLunchMinutes)}m lunch = ${parts.totalMin} min`
+      : `Clock span ${rawParts.hrMin} (${parts.totalMin} min · no lunch deducted)`;
+  }
+}
+
+function leaveWorkOverlapMinutes(date, fromTime, thruTime) {
+  const day = state.days[date];
+  if (!day || !fromTime || !thruTime) return 0;
+  const c = calcDay(day);
+  const anchor = minutesOf(day.schedStart) ?? minutesOf(day.beginTour);
+  const raw = minutesOf(fromTime);
+  if (raw == null) return 0;
+  const a = canonicalNear(raw, anchor);
+  const b = canonicalAfter(minutesOf(thruTime), a);
+  if (b == null) return 0;
+  let total = 0;
+  for (const [x, y] of c.segments || []) total += overlap(a, b, x, y);
+  return total;
+}
+
+function buildLeavePreview() {
+  const start = document.getElementById('leaveStart').value;
+  const end = document.getElementById('leaveEnd').value;
+  const daily = Number(document.getElementById('leaveDailyHours').value || 0);
+  const markOff = document.getElementById('markOffUnavailable').checked;
+
+  if (!start || !end || start > end) {
+    showToast('Choose a valid start and end date.', 'bad');
+    return false;
+  }
+  if (dateDiff(end, start) > 120) {
+    showToast('Limit one leave request to 121 days.', 'bad');
+    return false;
+  }
+
+  const from = pairValue('leaveFromClock', 'leaveFromUsps');
+  const thru = pairValue('leaveThruClock', 'leaveThruUsps');
+  const timed = Boolean(from || thru);
+  if (from === null || thru === null || (timed && (!from || !thru))) {
+    showToast('Complete both From and Thru times, or clear both.', 'bad');
+    return false;
+  }
+  if (timed && start !== end) {
+    showToast('Timed partial-day intervals apply to a single calendar date.', 'warn');
+    return false;
+  }
+
+  const lunchMode = document.getElementById('leaveLunchMode')?.value || 'auto';
+  const lunchMinOverride = document.getElementById('leaveLunchMinutes')?.value;
+  const manualRaw = document.getElementById('leaveManualHours')?.value;
+  const hasManual = manualRaw != null && String(manualRaw).trim() !== '' && isFinite(Number(manualRaw));
+
+  const timedCalc = timed
+    ? calcTimedLeaveHours(start, from, thru, { mode: lunchMode, lunchMinutesOverride: lunchMinOverride, manualHours: manualRaw })
+    : null;
+  if (timed && (!timedCalc || !isFinite(timedCalc.finalHours) || timedCalc.finalHours <= 0)) {
+    showToast('Net partial leave hours must be greater than 0.', 'bad');
+    return false;
+  }
+
+  let rows = '';
+  for (let d = parseDate(start); d <= parseDate(end); d = addDays(d, 1)) {
+    const date = isoDate(d);
+    const scheduled = scheduledHoursForDate(date);
+    const schedInfo = effectiveScheduleForDate(date);
+    const day = state.days[date];
+    const worked = day ? calcDay(day).worked : null;
+    const remaining = worked == null ? Math.min(daily, scheduled) : Math.max(0, scheduled - worked / 60);
+    const off = scheduled <= 0;
+    const baseHours = timed ? timedCalc.finalHours : (off ? 0 : (hasManual ? Math.max(0, Number(manualRaw)) : remaining));
+    const overlapMin = timed ? leaveWorkOverlapMinutes(date, from, thru) : 0;
+    const lunchTag = off
+      ? ''
+      : timed
+        ? (timedCalc.deductedLunchMinutes > 0 ? ` · −${Math.round(timedCalc.deductedLunchMinutes)}m lunch` : ' · 0m lunch deducted')
+        : ` · ${Number(schedInfo.lunchMinutes || 0)}m lunch excluded`;
+
+    rows += `
+      <tr data-date="${date}" data-off="${off ? '1' : '0'}" data-from="${timed ? escHtml(from) : ''}" data-thru="${timed ? escHtml(thru) : ''}">
+        <td class="tabular">${date}<br><span class="smalltext muted">${d.toLocaleDateString(undefined, { weekday: 'long' })}</span></td>
+        <td>
+          ${off ? '<span class="status-pill status-off">Nonscheduled (0 h)</span>' : `<span class="status-pill status-work">Scheduled ${scheduled.toFixed(2)}h${escHtml(lunchTag)}</span>`}
+          ${timed ? `<div class="smalltext tabular" style="margin-top:4px">${formatClockShort(from)} – ${formatClockShort(thru)} (${formatUspsFromClock(from)}–${formatUspsFromClock(thru)})</div>` : ''}
+          ${overlapMin > 0.5 ? `<div class="smalltext" style="color:var(--warn-text);margin-top:3px">Review: ${Math.round(overlapMin)}m overlaps work punches</div>` : ''}
+        </td>
+        <td>
+          <input class="leave-row-hours" type="number" min="0" max="24" step="0.01" value="${baseHours.toFixed(2)}" ${off ? 'disabled' : ''} style="max-width:110px" title="Editable — override hours for this date if needed" />
+        </td>
+        <td><input class="leave-row-unavailable" type="checkbox" ${off && markOff ? 'checked' : ''} style="width:18px;height:18px" /></td>
+      </tr>
+    `;
+  }
+
+  document.getElementById('leavePreview').innerHTML = `
+    <div class="table-frame">
+      <table>
+        <tr><th>Date</th><th>Schedule, Interval &amp; Lunch</th><th>Leave hours (editable)</th><th>Unavailable</th></tr>
+        ${rows}
+      </table>
+    </div>
+    <div class="footer-note">You can manually adjust any scheduled day's leave hours directly in the table before saving. Nonscheduled days remain 0 hours.</div>
+  `;
+  leavePreviewBuilt = true;
+  return true;
+}
+
+function prospectiveLeaveWarning(newRecords) {
+  const last = newRecords.reduce((m, l) => (l.date > m ? l.date : m), todayIso());
+  const summary = computeLeaveSummary(last);
+  const newAl = newRecords.filter(l => leaveCharge(l) === 'annual').reduce((s, l) => s + Number(l.hours || 0), 0);
+  const newSl = newRecords.filter(l => leaveCharge(l) === 'sick').reduce((s, l) => s + Number(l.hours || 0), 0);
+  const alAfter = summary.alAvailable - newAl;
+  const slAfter = summary.slBalance - newSl;
+  return { alAfter, slAfter, negative: alAfter < 0 || slAfter < 0 };
+}
+
+function saveLeaveRequest() {
+  if (!leavePreviewBuilt || !document.querySelector('#leavePreview tr[data-date]')) {
+    if (!buildLeavePreview()) return;
+  }
+  const protection = document.getElementById('leaveProtection').value;
+  const caseId = document.getElementById('leaveCase').value;
+  if (String(protection).startsWith('fmla') && !caseId) {
+    showToast('Select a linked FMLA case for an FMLA leave request.', 'warn');
+    return;
+  }
+  const reason = document.getElementById('leaveReason').value;
+  const charge = document.getElementById('leaveCharge').value;
+  const code = document.getElementById('leaveCode').value.trim();
+  const note = document.getElementById('leaveNote').value.trim();
+  const groupId = uid();
+  const records = [];
+
+  for (const tr of document.querySelectorAll('#leavePreview tr[data-date]')) {
+    const hours = Number(tr.querySelector('.leave-row-hours').value || 0);
+    const unavailable = tr.querySelector('.leave-row-unavailable').checked;
+    const date = tr.dataset.date;
+    const off = tr.dataset.off === '1';
+    const fromTime = tr.dataset.from || '';
+    const thruTime = tr.dataset.thru || '';
+    if (off && hours > 0) {
+      showToast(`${date} is nonscheduled — leave hours cannot be charged.`, 'bad');
+      return;
+    }
+    if (hours > 0 || unavailable) {
+      records.push({
+        id: uid(), groupId, date, hours, unavailable,
+        reason, charge, hoursCharge: charge, protection, caseId, code, note,
+        fromTime, thruTime, intervalVersion: fromTime && thruTime ? 1 : 0,
+        createdAt: new Date().toISOString()
+      });
+    }
+  }
+
+  if (!records.length) {
+    showToast('No leave hours or unavailable dates to save.', 'warn');
+    return;
+  }
+
+  const warn = prospectiveLeaveWarning(records);
+  if (warn.negative && !confirm(`This request projects a negative leave balance (AL: ${warn.alAfter.toFixed(2)}, SL: ${warn.slAfter.toFixed(2)}). Save anyway?`)) {
+    return;
+  }
+
+  state.leaves.push(...records);
+  document.getElementById('leaveNote').value = '';
+  document.getElementById('leavePreview').innerHTML = '';
+  for (const id of ['leaveFromClock', 'leaveFromUsps', 'leaveThruClock', 'leaveThruUsps', 'leaveManualHours']) {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  }
+  const lunchEl = document.getElementById('leaveLunchMinutes');
+  if (lunchEl) delete lunchEl.dataset.userEdited;
+  syncLeaveLunchBaselineForDate(document.getElementById('leaveStart')?.value || activeDate());
+  leavePreviewBuilt = false;
+  updatePartialStatus();
+  syncOfficialLeaveCode(true);
+  queueSave();
+  renderLeave();
+  renderCalendar();
+  renderToday();
+  showToast('Leave request saved — PS Form 3971 ready below.', 'good');
+}
+
+/* PS Form 3971 Grouping & Pure-JS Preview/Export */
+function groupRecords(leave) {
+  return state.leaves
+    .filter(x => (leave.groupId && x.groupId === leave.groupId) || (!leave.groupId && x.id === leave.id))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function uniqueLeaveGroups() {
+  const seen = new Set(), out = [];
+  const sorted = [...state.leaves]
+    .filter(x => Number(x.hours || 0) > 0)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  for (const l of sorted) {
+    const key = l.groupId || l.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, first: l, records: groupRecords(l) });
+  }
+  return out;
+}
+
+function requestNumberFor(group) {
+  const firstDate = group.records[0]?.date || group.first.date;
+  const sameDateGroups = uniqueLeaveGroups()
+    .filter(g => (g.records[0]?.date || g.first.date) === firstDate)
+    .sort((a, b) => String(a.first.createdAt).localeCompare(String(b.first.createdAt)));
+  return Math.max(1, sameDateGroups.findIndex(g => g.key === group.key) + 1);
+}
+
+function fileToken(value) {
+  const s = String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 _-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+  return s || 'Unknown';
+}
+
+function leaveTypeToken(l) {
+  const map = {
+    annual: 'Annual', sick: 'Sick', lwop: 'LWOP',
+    'lwop-sick': 'LWOP-Sick', 'lwop-maternity': 'LWOP-Maternity',
+    'lwop-personal': 'LWOP-Personal', 'lwop-proffered': 'LWOP-Proffered',
+    'union-lwop': 'Union-LWOP', 'iod-owcp': 'LWOP-OWCP',
+    'wounded-warrior': 'Wounded-Warrior', military: 'Military', 'military-lwop': 'Military-LWOP',
+    holiday: 'Holiday-AL-Exch', cop: 'COP', 'court-duty': 'Court-Duty',
+    'blood-donor': 'Blood-Donor', 'act-of-nature': 'Act-of-Nature',
+    'hq-admin': 'HQ-Admin', voting: 'Voting-Leave', donated: 'Donated-Leave',
+    relocation: 'Relocation', 'civil-defense': 'Civil-Defense', 'civil-disorder': 'Civil-Disorder',
+    awol: 'AWOL', admin: 'Other-Paid', other: 'Other', none: 'No-Leave'
+  };
+  let token = map[leaveCharge(l)] || fileToken(leaveCharge(l));
+  if (String(leaveProtection(l) || '').startsWith('fmla')) token += '-FMLA';
+  return token;
+}
+
+function filenameForGroup(group) {
+  const p = state.settings.profile || {};
+  const first = fileToken(p.firstName);
+  const last = fileToken(p.lastName);
+  const ein = String(p.ein || '').replace(/\D/g, '') || 'NoEIN';
+  const date = group.records[0]?.date || group.first.date;
+  const type = leaveTypeToken(group.first);
+  const n = String(requestNumberFor(group)).padStart(2, '0');
+  return `PS3971_${first}_${last}_${ein}_${date}_${type}_${n}.pdf`;
+}
+
+function usDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${m}/${d}/${y}`;
+}
+
+function inferLate3971(group, day) {
+  const first = group.records[0];
+  if (!first.fromTime || !first.thruTime || !day?.beginTour || !day?.schedStart) return false;
+  const ss = minutesOf(day.schedStart), bt = minutesOf(day.beginTour);
+  const lf = minutesOf(first.fromTime), lt = minutesOf(first.thruTime);
+  if ([ss, bt, lf, lt].some(v => v == null)) return false;
+  const btA = canonicalAfter(bt, ss), lfA = canonicalNear(lf, ss), ltA = canonicalAfter(lt, lfA);
+  return btA > ss + 0.5 && Math.abs(lfA - ss) <= 2 && Math.abs(ltA - btA) <= 2;
+}
+
+function render3971Panel() {
+  const target = document.getElementById('ps3971Records');
+  if (!target) return;
+  const groups = uniqueLeaveGroups().slice(0, 12);
+  if (!groups.length) {
+    target.innerHTML = '<div class="smalltext muted">Save a leave request above to generate its filled PS Form 3971 PDF.</div>';
+    return;
+  }
+  target.innerHTML = groups.map(g => {
+    const a = g.records[0], z = g.records[g.records.length - 1];
+    const hours = g.records.reduce((s, l) => s + Number(l.hours || 0), 0);
+    const range = a.date === z.date ? a.date : `${a.date} to ${z.date}`;
+    const timed = a.fromTime && z.thruTime ? ` · ${formatClockShort(a.fromTime)}–${formatClockShort(z.thruTime)}` : '';
+    return `
+      <div class="ps3971-record">
+        <div class="ps3971-record-head">
+          <div>
+            <div class="ps3971-record-title">${escHtml(leaveTypeToken(a))}</div>
+            <div class="smalltext muted tabular">${range}${timed} · ${hours.toFixed(2)} h</div>
+          </div>
+          <button class="btn small" type="button" data-generate-3971="${escHtml(g.key)}">Preview &amp; Export 3971 PDF</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function recalc3971RevisedTotal() {
+  const b = uspsToClock(document.getElementById('p3971RevBegin')?.value) || parseClockText(document.getElementById('p3971RevBegin')?.value);
+  const e = uspsToClock(document.getElementById('p3971RevEnd')?.value) || parseClockText(document.getElementById('p3971RevEnd')?.value);
+  const ol = uspsToClock(document.getElementById('p3971RevLunchOut')?.value) || parseClockText(document.getElementById('p3971RevLunchOut')?.value);
+  const il = uspsToClock(document.getElementById('p3971RevLunchIn')?.value) || parseClockText(document.getElementById('p3971RevLunchIn')?.value);
+  const totalEl = document.getElementById('p3971RevTotal');
+  if (!totalEl || !b || !e) return;
+  const bMin = minutesOf(b);
+  const eMin = canonicalAfter(minutesOf(e), bMin);
+  let lunchMin = 0;
+  if (ol && il) {
+    const olMin = canonicalAfter(minutesOf(ol), bMin);
+    const ilMin = canonicalAfter(minutesOf(il), olMin);
+    if (ilMin >= olMin && ilMin <= eMin) lunchMin = ilMin - olMin;
+  }
+  const netHours = Math.max(0, (eMin - bMin - lunchMin) / 60);
+  totalEl.value = netHours.toFixed(2);
+}
+
+function selected3971Payload() {
+  const group = uniqueLeaveGroups().find(g => g.key === active3971GroupId);
+  if (!group) return null;
+  const first = group.records[0];
+  const pp = payPeriodFor(first.date);
+  const includeWork = document.getElementById('p3971IncludeWork').checked;
+  const mask = document.getElementById('p3971MaskEin').checked;
+  const rawEin = document.getElementById('p3971Ein').value.trim();
+  const charge = document.getElementById('p3971ChargeSelect').value;
+  const reason = document.getElementById('p3971ReasonSelect').value;
+  const protection = document.getElementById('p3971ProtectionSelect').value;
+
+  return {
+    fileName: filenameForGroup(group),
+    employeeName: document.getElementById('p3971EmployeeName').value.trim(),
+    employeeId: mask ? maskEin(rawEin) : rawEin,
+    dateSubmitted: usDate(document.getElementById('p3971Submitted').value),
+    hoursRequested: Number(document.getElementById('p3971Hours').value || 0).toFixed(2),
+    payPeriod: pad(pp.pp),
+    payYear: String(pp.year),
+    installation: document.getElementById('p3971Installation').value.trim(),
+    nonScheduledDay: document.getElementById('p3971NsDay').value.trim(),
+    payLocation: document.getElementById('p3971PayLocation').value.trim(),
+    daCode: document.getElementById('p3971DaCode').value.trim(),
+    fromDate: document.getElementById('p3971FromDate').value.trim(),
+    fromHour: document.getElementById('p3971FromHour').value.trim(),
+    thruDate: document.getElementById('p3971ThruDate').value.trim(),
+    thruHour: document.getElementById('p3971ThruHour').value.trim(),
+    timeOfRequest: document.getElementById('p3971TimeOfRequest').value.trim(),
+    scheduledReportingTime: document.getElementById('p3971Scheduled').value.trim(),
+    contact: document.getElementById('p3971Contact').value.trim(),
+    doNotCall: document.getElementById('p3971DoNotCallPreview').checked,
+    charge,
+    protection,
+    reason,
+    otherType: charge === 'other' ? (reasonLabels[reason] || reason || 'Other') : '',
+    remarks: document.getElementById('p3971Remarks').value.trim(),
+    fmlaCaseNumber: document.getElementById('p3971FmlaCase').value.trim(),
+    fmlaNewCondition: document.getElementById('p3971FmlaNewCondition').checked,
+    late: document.getElementById('p3971Late').checked,
+    includeWork,
+    revisedScheduleDate: includeWork ? document.getElementById('p3971RevDate').value.trim() : '',
+    beginWork: includeWork ? document.getElementById('p3971RevBegin').value.trim() : '',
+    lunchOut: includeWork ? document.getElementById('p3971RevLunchOut').value.trim() : '',
+    lunchIn: includeWork ? document.getElementById('p3971RevLunchIn').value.trim() : '',
+    endWork: includeWork ? document.getElementById('p3971RevEnd').value.trim() : '',
+    totalHours: includeWork ? document.getElementById('p3971RevTotal').value.trim() : ''
+  };
+}
+
+async function refresh3971LiveCanvas() {
+  const includeWork = document.getElementById('p3971IncludeWork')?.checked;
+  document.getElementById('p3971RevisedFields')?.classList.toggle('hidden', !includeWork);
+  const payload = selected3971Payload();
+  const canvas = document.getElementById('ps3971PreviewCanvas');
+  if (!payload || !canvas) return;
+  try {
+    await renderPs3971PreviewCanvas(canvas, payload);
+  } catch (err) {
+    console.error('3971 preview error:', err);
+  }
+}
+
+async function open3971Preview(key) {
+  const group = uniqueLeaveGroups().find(g => g.key === key);
+  if (!group) return;
+  active3971GroupId = key;
+  const p = state.settings.profile || {};
+  const s = state.settings.ps3971 || {};
+  const first = group.records[0], last = group.records[group.records.length - 1];
+  const firstSched = effectiveScheduleForDate(first.date);
+  const lastSched = effectiveScheduleForDate(last.date);
+  const day = state.days[first.date] || getDay(first.date);
+  const caseRec = state.fmlaCases.find(c => c.id === first.caseId);
+  const hours = group.records.reduce((sum, l) => sum + Number(l.hours || 0), 0);
+  const single = first.date === last.date;
+  const mi = p.middleInitial ? ` ${p.middleInitial}.` : '';
+  const empName = `${p.lastName || ''}, ${p.firstName || ''}${mi}`.trim().replace(/^,\s*/, '');
+
+  const defaultFromHour = first.fromTime
+    ? formatUspsFromClock(first.fromTime)
+    : (!firstSched.isNonScheduled && firstSched.start ? formatUspsFromClock(firstSched.start) : '');
+  const defaultThruHour = last.thruTime
+    ? formatUspsFromClock(last.thruTime)
+    : (!lastSched.isNonScheduled && lastSched.end ? formatUspsFromClock(lastSched.end) : '');
+
+  document.getElementById('p3971EmployeeName').value = empName;
+  document.getElementById('p3971Ein').value = p.ein || '';
+  document.getElementById('p3971MaskEin').checked = false;
+  document.getElementById('p3971Installation').value = p.installation || '';
+  document.getElementById('p3971NsDay').value = regularNsDaysLabel();
+  document.getElementById('p3971Submitted').value = todayIso();
+  document.getElementById('p3971Hours').value = hours.toFixed(2);
+  document.getElementById('p3971FromDate').value = usDate(first.date);
+  document.getElementById('p3971FromHour').value = defaultFromHour;
+  document.getElementById('p3971ThruDate').value = usDate(last.date);
+  document.getElementById('p3971ThruHour').value = defaultThruHour;
+  document.getElementById('p3971TimeOfRequest').value = '';
+  document.getElementById('p3971Scheduled').value = (!firstSched.isNonScheduled && firstSched.start) ? formatUspsFromClock(firstSched.start) : '';
+  document.getElementById('p3971PayLocation').value = s.payLocation || '';
+  // Never use first.code (055/056 leave code) as D/A Code — D/A Code is employee designation (e.g. 11-0)
+  document.getElementById('p3971DaCode').value = s.daCode || '';
+  document.getElementById('p3971Contact').value = s.contact || '';
+  document.getElementById('p3971ChargeSelect').value = leaveCharge(first) || 'annual';
+  document.getElementById('p3971ReasonSelect').value = first.reason || 'vacation';
+  const prot = leaveProtection(first);
+  document.getElementById('p3971ProtectionSelect').value = String(prot || '').startsWith('fmla') ? prot : 'none';
+  document.getElementById('p3971FmlaCase').value = caseRec?.reference || '';
+  document.getElementById('p3971FmlaNewCondition').checked = String(prot || '').startsWith('fmla') && !caseRec?.reference;
+  document.getElementById('p3971Remarks').value = first.note || '';
+  document.getElementById('p3971Late').checked = inferLate3971(group, day);
+  document.getElementById('p3971DoNotCallPreview').checked = Boolean(s.doNotCall);
+
+  // Leave Revised Schedule BLANK by default on standard leave requests!
+  document.getElementById('p3971IncludeWork').checked = false;
+  document.getElementById('p3971RevisedFields').classList.add('hidden');
+
+  // Pre-stage clean scheduled defaults in Revised Schedule fields (never accidental identical 17.14 stamps)
+  const dayCalc = calcDay(day);
+  const hasRealWorkSpan = single && dayCalc.worked != null && dayCalc.worked >= 5;
+  const lunchWin = expectedLunchWindowForDate(first.date);
+  const revBegin = hasRealWorkSpan ? formatUspsFromClock(day.beginTour) : (firstSched.start ? formatUspsFromClock(firstSched.start) : '');
+  const revEnd = hasRealWorkSpan ? formatUspsFromClock(day.endTour) : (firstSched.end ? formatUspsFromClock(firstSched.end) : '');
+  const revOl = hasRealWorkSpan && day.outLunch
+    ? formatUspsFromClock(day.outLunch)
+    : (lunchWin.windowStart != null ? formatUspsFromClock(clockFromMinute(lunchWin.windowStart)) : '');
+  const revIl = hasRealWorkSpan && day.inLunch
+    ? formatUspsFromClock(day.inLunch)
+    : (lunchWin.windowEnd != null ? formatUspsFromClock(clockFromMinute(lunchWin.windowEnd)) : '');
+
+  document.getElementById('p3971RevDate').value = usDate(first.date);
+  document.getElementById('p3971RevBegin').value = revBegin;
+  document.getElementById('p3971RevLunchOut').value = revOl;
+  document.getElementById('p3971RevLunchIn').value = revIl;
+  document.getElementById('p3971RevEnd').value = revEnd;
+  recalc3971RevisedTotal();
+
+  document.getElementById('p3971Filename').textContent = filenameForGroup(group);
+
+  document.getElementById('ps3971Dialog').showModal();
+  await refresh3971LiveCanvas();
+}
+
+/* ==================== FILLABLE OFFICIAL PS FORM 1260 CONTROLLER ==================== */
+let active1260Date = '';
+let ps1260RowsState = [];
+
+function mmddFromIso(iso) {
+  if (!iso) return '';
+  const parts = String(iso).split('-');
+  return parts.length === 3 ? `${parts[1]}/${parts[2]}` : String(iso);
+}
+
+function shortUsDate(iso) {
+  if (!iso) return '';
+  const parts = String(iso).split('-');
+  return parts.length === 3 ? `${parts[1]}/${parts[2]}/${parts[0].slice(-2)}` : String(iso);
+}
+
+function employeeInitials(p = {}) {
+  return [p.firstName?.[0], p.middleInitial?.[0], p.lastName?.[0]]
+    .filter(Boolean)
+    .join('')
+    .toUpperCase();
+}
+
+function buildDefault1260Rows(date) {
+  const day = state.days[date] || getDay(date);
+  const p = state.settings.profile || {};
+  const s1260 = state.settings.ps1260 || {};
+  const mmdd = mmddFromIso(date);
+  const opn = s1260.operationNo || p.financeNumber || '';
+  const route = String(s1260.route || '').slice(0, 5);
+  const mk = (ringType, clockVal) => ({
+    dayIndicator: '',
+    mmdd,
+    ringType,
+    opnLu: opn,
+    routeNo: route,
+    clockTime: clockVal ? formatClockShort(clockVal) : '',
+    uspsTime: clockVal ? formatUspsFromClock(clockVal) : ''
+  });
+  return [
+    mk('BT', day.beginTour),
+    mk('OL', day.outLunch),
+    mk('IL', day.inLunch),
+    mk('ET', day.endTour)
+  ];
+}
+
+function recalc1260TotalsFromRows() {
+  const noteEl = document.getElementById('p1260TotalsNote');
+  if (!noteEl) return;
+  const findClock = code => {
+    const row = ps1260RowsState.find(r => String(r.ringType || '').toUpperCase() === code && (r.clockTime || r.uspsTime));
+    if (!row) return null;
+    return parseClockText(row.clockTime) || uspsToClock(row.uspsTime);
+  };
+  const bt = findClock('BT'), ol = findClock('OL'), il = findClock('IL'), et = findClock('ET');
+  let workedMin = null, lunchMin = null;
+  if (bt && et) {
+    const bM = minutesOf(bt);
+    if (ol && il) {
+      const oM = canonicalAfter(minutesOf(ol), bM);
+      const iM = canonicalAfter(minutesOf(il), oM);
+      const eM = canonicalAfter(minutesOf(et), iM);
+      lunchMin = Math.max(0, iM - oM);
+      workedMin = Math.max(0, (oM - bM) + (eM - iM));
+    } else {
+      const eM = canonicalAfter(minutesOf(et), bM);
+      workedMin = Math.max(0, eM - bM);
+    }
+  }
+  if (workedMin == null) {
+    noteEl.textContent = 'Card check: Enter BT & ET rows to verify net worked & lunch duration.';
+    return;
+  }
+  const wp = formatDurationParts(workedMin);
+  const lp = formatDurationParts(lunchMin ?? 0);
+  noteEl.textContent = `Card check: Worked ${wp.hrMin} (${wp.usps}) · Lunch ${lp.hrMin} (${lp.usps})`;
+}
+
+function render1260RowsTable() {
+  const tbody = document.getElementById('p1260RowsBody');
+  if (!tbody) return;
+  tbody.innerHTML = ps1260RowsState.map((row, idx) => `
+    <tr data-1260-idx="${idx}">
+      <td><input data-1260-field="mmdd" value="${escHtml(row.mmdd || '')}" maxlength="10" placeholder="12/18" /></td>
+      <td>
+        <select data-1260-field="ringType">
+          ${['BT', 'OL', 'IL', 'ET', 'MV', ''].map(code => `<option value="${code}" ${row.ringType === code ? 'selected' : ''}>${code || '--'}</option>`).join('')}
+        </select>
+      </td>
+      <td><input data-1260-field="opnLu" value="${escHtml(row.opnLu || '')}" maxlength="10" placeholder="FON-LU" /></td>
+      <td><input data-1260-field="routeNo" value="${escHtml(row.routeNo || '')}" maxlength="5" placeholder="Route" /></td>
+      <td><input data-1260-field="clockTime" value="${escHtml(row.clockTime || '')}" placeholder="5:00 AM" /></td>
+      <td><input data-1260-field="uspsTime" value="${escHtml(row.uspsTime || '')}" placeholder="05.00" /></td>
+    </tr>
+  `).join('');
+}
+
+function filenameFor1260(date) {
+  const p = state.settings.profile || {};
+  const first = fileToken(p.firstName);
+  const last = fileToken(p.lastName);
+  return `PS1260_${first}_${last}_${date}.pdf`;
+}
+
+function selected1260Payload() {
+  const date = active1260Date || activeDate();
+  const mask = document.getElementById('p1260MaskEin')?.checked;
+  const rawEin = document.getElementById('p1260Ein')?.value.trim() || '';
+  const submittedIso = document.getElementById('p1260Submitted')?.value || '';
+
+  return {
+    fileName: filenameFor1260(date),
+    employeeName: document.getElementById('p1260EmployeeName')?.value.trim() || '',
+    employeeId: mask ? maskEin(rawEin) : rawEin,
+    desAct: document.getElementById('p1260DesAct')?.value.trim() || '',
+    payLocation: document.getElementById('p1260PayLoc')?.value.trim() || '',
+    route: document.getElementById('p1260Route')?.value.trim().slice(0, 5) || '',
+    initials: document.getElementById('p1260Initials')?.value.trim() || '',
+    inputDate: document.getElementById('p1260InputDate')?.value.trim() || '',
+    dateSubmitted: shortUsDate(submittedIso),
+    supervisorName: document.getElementById('p1260Supervisor')?.value.trim() || '',
+    rows: ps1260RowsState.slice(0, 6)
+  };
+}
+
+function refresh1260LiveCanvas() {
+  const canvas = document.getElementById('ps1260PreviewCanvas');
+  if (!canvas) return;
+  renderPs1260PreviewCanvas(canvas, selected1260Payload());
+}
+
+function open1260Dialog(date = activeDate()) {
+  active1260Date = date;
+  const p = state.settings.profile || {};
+  const s3971 = state.settings.ps3971 || {};
+  const s1260 = state.settings.ps1260 || {};
+  const mi = p.middleInitial ? ` ${p.middleInitial}.` : '';
+  const empName = `${p.lastName || ''}, ${p.firstName || ''}${mi}`.trim().replace(/^,\s*/, '');
+  const today = todayIso();
+
+  document.getElementById('p1260EmployeeName').value = empName;
+  document.getElementById('p1260Ein').value = p.ein || '';
+  document.getElementById('p1260MaskEin').checked = false;
+  document.getElementById('p1260DesAct').value = s3971.daCode || '';
+  document.getElementById('p1260PayLoc').value = s1260.payLocation || s3971.payLocation || '';
+  document.getElementById('p1260Route').value = String(s1260.route || '').slice(0, 5);
+  document.getElementById('p1260Initials').value = employeeInitials(p);
+  document.getElementById('p1260InputDate').value = shortUsDate(today);
+  document.getElementById('p1260Submitted').value = today;
+  document.getElementById('p1260Supervisor').value = '';
+  document.getElementById('p1260Filename').textContent = filenameFor1260(date);
+
+  ps1260RowsState = buildDefault1260Rows(date);
+  render1260RowsTable();
+  recalc1260TotalsFromRows();
+
+  document.getElementById('ps1260Dialog').showModal();
+  refresh1260LiveCanvas();
+}
+
+async function export1260Pdf(mode = 'download') {
+  const payload = selected1260Payload();
+  try {
+    const pdfBytes = generatePs1260PdfBytes(payload);
+    if (mode === 'share') {
+      const res = await shareOrDownloadFile(payload.fileName, pdfBytes, 'application/pdf', 'PS Form 1260');
+      if (res.ok) showToast(res.method === 'shared' ? 'PS Form 1260 shared.' : `Downloaded ${payload.fileName}`, 'good');
+    } else {
+      const ok = await downloadBytes(payload.fileName, pdfBytes, 'application/pdf');
+      if (ok) showToast(`Downloaded ${payload.fileName}`, 'good');
+    }
+  } catch (err) {
+    console.error('export1260Pdf failed:', err);
+    showToast('Could not generate PS Form 1260 PDF.', 'bad');
+  }
+}
+
+async function export3971Pdf(mode = 'download') {
+  const payload = selected3971Payload();
+  if (!payload) return;
+  try {
+    const pdfBytes = await generatePs3971PdfBytes(payload);
+    if (mode === 'share') {
+      const res = await shareOrDownloadFile(payload.fileName, pdfBytes, 'application/pdf', 'PS Form 3971');
+      if (res.ok) showToast(res.method === 'shared' ? 'PS Form 3971 shared.' : `Downloaded ${payload.fileName}`, 'good');
+    } else {
+      const ok = await downloadBytes(payload.fileName, pdfBytes, 'application/pdf');
+      if (ok) showToast(`Downloaded ${payload.fileName}`, 'good');
+    }
+  } catch (err) {
+    console.error('export3971Pdf failed:', err);
+    showToast('Could not generate PS Form 3971 PDF.', 'bad');
+  }
+}
+
+function renderLeave() {
+  const caseSel = document.getElementById('leaveCase');
+  const selected = caseSel.value;
+  caseSel.innerHTML = '<option value="">Not linked</option>' + state.fmlaCases.map(c => `<option value="${c.id}">${escHtml(c.name)}</option>`).join('');
+  if ([...caseSel.options].some(o => o.value === selected)) caseSel.value = selected;
+
+  document.getElementById('caseList').innerHTML = state.fmlaCases.length ? state.fmlaCases.map(c => {
+    const used = state.leaves.filter(l => l.caseId === c.id).reduce((s, l) => s + Number(l.hours || 0), 0);
+    const expired = c.expiry && parseDate(c.expiry) < parseDate(todayIso());
+    return `
+      <div class="alert ${expired ? 'bad' : ''}">
+        <div class="row between">
+          <b>${escHtml(c.name)}</b>
+          <span class="tag fmla">${used.toFixed(2)} h used</span>
+        </div>
+        <div class="smalltext" style="margin-top:4px">${escHtml(c.type)} · Expires ${escHtml(c.expiry || 'not set')} · Warning ${Number(c.reminder || 30)}d${c.reference ? ` · Case #${escHtml(c.reference)}` : ''}</div>
+        ${c.details ? `<div class="smalltext muted" style="margin-top:4px">${escHtml(c.details)}</div>` : ''}
+        <div style="margin-top:8px"><button class="btn small danger" type="button" data-del-case="${c.id}">Delete</button></div>
+      </div>
+    `;
+  }).join('') : '<div class="muted smalltext">No FMLA cases saved yet.</div>';
+
+  document.getElementById('holidayList').innerHTML = state.holidays.length
+    ? `<div class="leave-entry-list">${[...state.holidays].sort((a, b) => b.actual.localeCompare(a.actual)).map(h => {
+        const status = h.assignmentStatus || 'not-reviewed';
+        return `
+          <div class="leave-entry-card">
+            <div class="leave-entry-head">
+              <div>
+                <div class="leave-entry-date">${escHtml(h.name)}</div>
+                <div class="smalltext muted tabular">Actual ${h.actual} · Designated ${h.observed}</div>
+              </div>
+              ${h.exchange ? `<div class="leave-entry-hours">${Number(h.credit).toFixed(2)} h</div>` : ''}
+            </div>
+            <div style="margin-top:6px"><span class="tag holiday">${escHtml(status.replace(/-/g, ' '))}</span></div>
+            <div class="leave-entry-grid">
+              <div class="leave-entry-field"><span>Worked</span>${h.worked ? 'Yes' : 'No'}</div>
+              <div class="leave-entry-field"><span>AL Exchange</span>${h.exchange ? `Code ${escHtml(h.code)}` : 'No'}</div>
+            </div>
+            ${h.assignmentNotes ? `<div class="smalltext muted" style="margin-top:8px">${escHtml(h.assignmentNotes)}</div>` : ''}
+            <div class="leave-entry-actions"><button class="btn small danger" type="button" data-del-holiday="${h.id}">Delete</button></div>
+          </div>
+        `;
+      }).join('')}</div>`
+    : '<div class="muted smalltext">No custom holiday records saved.</div>';
+
+  const current = computeLeaveSummary();
+  const projectionDate = latestProjectionDate();
+  const projected = computeLeaveSummary(projectionDate);
+  const pr = (label, value, total = false, negative = false) =>
+    `<div class="paystub-row ${total ? 'total' : ''}"><span>${label}</span><b class="${negative ? 'negative' : ''}">${Number(value || 0).toFixed(2)}</b></div>`;
+
+  document.getElementById('leaveSummary').innerHTML = `
+    <div class="metric-grid" style="margin-top:0">
+      <div class="metric ${current.alAvailable < 0 ? 'negative' : ''}"><span>Available AL now</span><strong class="${current.alAvailable < 0 ? 'negative' : ''}">${current.alAvailable.toFixed(2)}</strong></div>
+      <div class="metric ${current.slBalance < 0 ? 'negative' : ''}"><span>Current SL now</span><strong class="${current.slBalance < 0 ? 'negative' : ''}">${current.slBalance.toFixed(2)}</strong></div>
+      <div class="metric ${projected.alAvailable < 0 ? 'negative' : ''}"><span>Projected AL (${projectionDate})</span><strong class="${projected.alAvailable < 0 ? 'negative' : ''}">${projected.alAvailable.toFixed(2)}</strong></div>
+      <div class="metric ${projected.slBalance < 0 ? 'negative' : ''}"><span>Projected SL (${projectionDate})</span><strong class="${projected.slBalance < 0 ? 'negative' : ''}">${projected.slBalance.toFixed(2)}</strong></div>
+    </div>
+    <div class="paystub-panels">
+      <details class="paystub-panel">
+        <summary><span>Annual Leave Breakdown</span><span>${current.alAvailable.toFixed(2)} h</span></summary>
+        <div class="paystub-rows">
+          ${pr('AL carried over', state.settings.openingAl)}
+          ${pr('AL earned YTD', current.alEarned)}
+          ${pr('Holiday AL credits', current.holidayCredits)}
+          ${pr('AL used YTD', current.alUsed)}
+          ${pr('Earned AL balance', current.alEarnedBalance, false, current.alEarnedBalance < 0)}
+          ${pr('Advanced AL remaining', current.alAdvancedRemaining)}
+          ${pr('Available AL balance', current.alAvailable, true, current.alAvailable < 0)}
+        </div>
+      </details>
+      <details class="paystub-panel">
+        <summary><span>Sick Leave &amp; FMLA Breakdown</span><span>${current.slBalance.toFixed(2)} h</span></summary>
+        <div class="paystub-rows">
+          ${pr('SL prior-year balance', state.settings.openingSl)}
+          ${pr('SL earned YTD', current.slEarned)}
+          ${pr('SL used YTD', current.slUsed)}
+          ${pr('Current SL balance', current.slBalance, true, current.slBalance < 0)}
+          ${pr('FMLA hours recorded', current.fmlaUsed)}
+        </div>
+      </details>
+    </div>
+  `;
+
+  const rows = [...state.leaves].sort((a, b) => b.date.localeCompare(a.date));
+  const negAl = projected.alAvailable < 0, negSl = projected.slBalance < 0;
+  document.getElementById('leaveEntries').innerHTML = rows.length
+    ? `<div class="leave-entry-list">${rows.map(l => {
+        const ch = leaveCharge(l);
+        const bad = (ch === 'annual' && negAl) || (ch === 'sick' && negSl);
+        const interval = l.fromTime && l.thruTime ? ` · ${formatClockShort(l.fromTime)}–${formatClockShort(l.thruTime)}` : '';
+        return `
+          <article class="leave-entry-card ${bad ? 'row-alert' : ''}">
+            <div class="leave-entry-head">
+              <div>
+                <div class="leave-entry-date tabular">${l.date}${interval}</div>
+                ${l.unavailable ? '<span class="tag">Unavailable</span>' : ''}
+              </div>
+              <div class="leave-entry-hours ${bad ? 'negative' : ''}">${Number(l.hours || 0).toFixed(2)} h</div>
+            </div>
+            <div class="leave-entry-grid">
+              <div class="leave-entry-field"><span>Reason</span>${escHtml(reasonLabels[l.reason] || l.reason || 'Leave')}</div>
+              <div class="leave-entry-field"><span>Charge</span>${escHtml(chargeLabels[ch] || ch)}</div>
+              <div class="leave-entry-field"><span>Protection</span>${escHtml(protectionLabels[leaveProtection(l)] || 'None')}</div>
+              <div class="leave-entry-field"><span>Code</span>${escHtml(l.code || '--')}</div>
+            </div>
+            ${l.note ? `<div class="smalltext muted" style="margin-top:8px">${escHtml(l.note)}</div>` : ''}
+            <div class="leave-entry-actions"><button class="btn small danger" type="button" data-del-leave="${l.id}">Delete</button></div>
+          </article>
+        `;
+      }).join('')}</div>`
+    : '<div class="muted smalltext" style="margin-top:12px">No leave requests saved yet.</div>';
+
+  render3971Panel();
+}
+
+/* ==================== 6. REPORTS & EXPORTS ==================== */
+function renderReportProfile() {
+  const target = document.getElementById('reportProfileContent');
+  if (!target) return;
+  const p = state.settings.profile || PROFILE_DEFAULTS;
+  const mode = document.getElementById('reportPrivacy')?.value || state.settings.reportPrivacy || 'union';
+  state.settings.reportPrivacy = mode;
+  const name = [p.firstName, p.middleInitial ? `${p.middleInitial}.` : '', p.lastName].filter(Boolean).join(' ') || 'Employee profile not set (configure in Settings ⚙)';
+  const ein = mode === 'private' ? (p.ein || '--') : mode === 'union' ? maskEin(p.ein) : 'Omitted';
+  const fields = [
+    ['EIN', ein],
+    ['Craft / Union', [p.craft, p.union].filter(Boolean).join(' / ') || '--'],
+    ['Status / Step', [p.careerStatus, p.position, p.levelStep].filter(Boolean).join(' · ') || '--'],
+    ['Installation', p.installation || '--'],
+    ['Location', [p.facilityType, p.workLocation].filter(Boolean).join(' · ') || '--'],
+    ['City / State', [p.city, p.stateCode, p.zip].filter(Boolean).join(' ') || '--'],
+    ['Finance #', p.financeNumber || '--'],
+    ['Regular Schedule', scheduleSummaryText()]
+  ];
+  target.innerHTML = `
+    <div class="report-profile">
+      <div class="report-profile-name">${escHtml(name)}</div>
+      <div class="smalltext muted">${mode === 'private' ? 'Private report — full profile' : mode === 'union' ? 'Union / Steward report — EIN masked' : 'Shareable report — EIN omitted'}</div>
+      <div class="report-profile-grid">
+        ${fields.map(([lbl, val]) => `<div class="report-profile-field"><span>${lbl}</span><b class="${lbl === 'EIN' ? 'mono' : ''}">${escHtml(val)}</b></div>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function buildReport(scroll = false) {
+  const from = document.getElementById('reportFrom').value;
+  const to = document.getElementById('reportTo').value;
+  if (!from || !to || from > to) {
+    showToast('Choose a valid report date range.', 'bad');
+    return;
+  }
+  renderReportProfile();
+  renderComparisonHistory();
+
+  const days = Object.values(state.days)
+    .filter(d => d.date >= from && d.date <= to && (d.beginTour || d.endTour))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let worked = 0, late = 0, ot = 0, pot = 0, night = 0;
+  for (const d of days) {
+    const c = calcDay(d);
+    worked += c.worked || 0;
+    late += c.late || 0;
+    ot += Number(c.regularOt || 0);
+    pot += Number(c.penaltyOt || 0);
+    night += Number(c.nightHours || 0);
+  }
+  const leaves = state.leaves.filter(l => l.date >= from && l.date <= to);
+  const leaveHours = leaves.reduce((sum, l) => sum + Number(l.hours || 0), 0);
+  const entries = state.entries.filter(e => e.date >= from && e.date <= to);
+
+  document.getElementById('reportSummary').innerHTML = `
+    <div class="metric-grid" style="margin-top:0">
+      <div class="metric"><span>Work time</span><strong>${fmtMinutes(worked)}</strong></div>
+      <div class="metric"><span>Overtime</span><strong>${ot.toFixed(2)} h</strong></div>
+      <div class="metric"><span>Penalty OT</span><strong>${pot.toFixed(2)} h</strong></div>
+      <div class="metric"><span>Night diff</span><strong>${night.toFixed(2)} h</strong></div>
+      <div class="metric"><span>Leave hours</span><strong>${leaveHours.toFixed(2)} h</strong></div>
+      <div class="metric"><span>Late minutes</span><strong>${Math.round(late)} min</strong></div>
+      <div class="metric"><span>Days recorded</span><strong>${days.length}</strong></div>
+      <div class="metric"><span>Timeline notes</span><strong>${entries.length}</strong></div>
+    </div>
+  `;
+
+  const table = days.length
+    ? `<div class="table-frame report-table"><table>
+        <tr><th>Date</th><th>PP-WK</th><th>BT</th><th>OL</th><th>IL</th><th>ET</th><th>Worked</th><th>Variance</th><th>OT / POT / Night</th></tr>
+        ${days.map(d => {
+          const c = calcDay(d);
+          return `<tr class="tabular">
+            <td>${d.date}</td>
+            <td>PP${pad(payPeriodFor(d.date).pp)}-W${payPeriodFor(d.date).week}</td>
+            <td>${d.beginTour ? formatUspsFromClock(d.beginTour) : '--'}</td>
+            <td>${d.outLunch ? formatUspsFromClock(d.outLunch) : '--'}</td>
+            <td>${d.inLunch ? formatUspsFromClock(d.inLunch) : '--'}</td>
+            <td>${d.endTour ? formatUspsFromClock(d.endTour) : '--'}</td>
+            <td>${fmtMinutes(c.worked)}</td>
+            <td>${varianceText(c.startVariance)}</td>
+            <td>${Number(c.regularOt || 0).toFixed(2)} / ${Number(c.penaltyOt || 0).toFixed(2)} / ${Number(c.nightHours || 0).toFixed(2)}</td>
+          </tr>`;
+        }).join('')}
+      </table></div>`
+    : '<div class="muted smalltext">No recorded timecard punches in this range.</div>';
+
+  const cards = days.length
+    ? `<div class="report-cards">${days.map(d => {
+        const c = calcDay(d), pp = payPeriodFor(d.date);
+        const box = (l, k) => `<div class="report-punch"><span>${l}</span><b class="tabular">${d[k] ? formatUspsFromClock(d[k]) : '--'}</b></div>`;
+        return `<div class="report-day">
+          <div class="report-day-head"><b class="tabular">${d.date}</b><span class="tag tabular">PP${pad(pp.pp)}-W${pp.week}</span></div>
+          <div class="report-punches">${box('BT', 'beginTour')}${box('OL', 'outLunch')}${box('IL', 'inLunch')}${box('ET', 'endTour')}</div>
+          <div class="report-stats tabular">
+            <div class="report-stat"><span>Worked</span><b>${fmtMinutes(c.worked)}</b></div>
+            <div class="report-stat"><span>OT / POT</span><b>${Number(c.regularOt || 0).toFixed(2)} / ${Number(c.penaltyOt || 0).toFixed(2)}</b></div>
+            <div class="report-stat"><span>Night</span><b>${Number(c.nightHours || 0).toFixed(2)}</b></div>
+          </div>
+        </div>`;
+      }).join('')}</div>`
+    : '';
+
+  document.getElementById('reportDetails').innerHTML = table + cards;
+  if (scroll) {
+    document.getElementById('reportSummary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function handleReportPdf(mode = 'download') {
+  buildReport(false);
+  const from = document.getElementById('reportFrom').value;
+  const to = document.getElementById('reportTo').value;
+  const privacyMode = document.getElementById('reportPrivacy').value || 'union';
+  const fileName = `TourClicks_Report_${from}_to_${to}.pdf`;
+  const status = document.getElementById('reportExportStatus');
+  status.textContent = 'Generating styled PDF...';
+
+  try {
+    const pdfBytes = generateReportPdfBytes({ from, to, privacyMode });
+    if (mode === 'share') {
+      const res = await shareOrDownloadFile(fileName, pdfBytes, 'application/pdf', 'TourClicks Report');
+      status.textContent = res.ok ? (res.method === 'shared' ? 'Report PDF shared.' : `Downloaded ${fileName}`) : 'PDF share canceled.';
+      if (res.ok) showToast(status.textContent, 'good');
+    } else {
+      const ok = await downloadBytes(fileName, pdfBytes, 'application/pdf');
+      status.textContent = ok ? `Downloaded ${fileName}` : 'PDF download canceled.';
+      if (ok) showToast(`Downloaded ${fileName}`, 'good');
+    }
+  } catch (err) {
+    console.error('Report PDF failed:', err);
+    status.textContent = 'PDF generation failed.';
+    showToast('Could not generate report PDF.', 'bad');
+  }
+}
+
+function exportCsv() {
+  const from = document.getElementById('reportFrom').value;
+  const to = document.getElementById('reportTo').value;
+  const csvCell = x => '"' + String(x ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Date', 'Pay Period Key', 'Scheduled BT', 'Actual BT Clock', 'Actual BT USPS', 'Out Lunch Clock', 'Out Lunch USPS', 'In Lunch Clock', 'In Lunch USPS', 'Scheduled ET', 'Actual ET Clock', 'Actual ET USPS', 'Worked Minutes', 'Start Variance Min', 'OT Hours', 'Penalty OT Hours', 'Night Hours', 'Leave Summary', 'Notes Count']];
+  for (let d = parseDate(from); d <= parseDate(to); d = addDays(d, 1)) {
+    const date = isoDate(d), day = state.days[date] || {}, c = state.days[date] ? calcDay(day) : {};
+    const ls = state.leaves.filter(l => l.date === date).map(l => `${leaveDisplay(l)} ${l.hours}h`).join('; ');
+    rows.push([
+      date, payPeriodFor(date).key,
+      day.schedStart ? formatClock(day.schedStart) : '',
+      day.beginTour ? formatClock(day.beginTour) : '', day.beginTour ? formatUspsFromClock(day.beginTour) : '',
+      day.outLunch ? formatClock(day.outLunch) : '', day.outLunch ? formatUspsFromClock(day.outLunch) : '',
+      day.inLunch ? formatClock(day.inLunch) : '', day.inLunch ? formatUspsFromClock(day.inLunch) : '',
+      day.schedEnd ? formatClock(day.schedEnd) : '',
+      day.endTour ? formatClock(day.endTour) : '', day.endTour ? formatUspsFromClock(day.endTour) : '',
+      c.worked == null ? '' : c.worked.toFixed(2),
+      c.startVariance == null ? '' : c.startVariance.toFixed(2),
+      c.regularOt || 0, c.penaltyOt || 0, c.nightHours || 0,
+      ls, state.entries.filter(e => e.date === date).length
+    ]);
+  }
+  downloadText(`tourclicks-report-${from}-to-${to}.csv`, rows.map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
+  showToast('CSV exported.', 'good');
+}
+
+/* ==================== 7. SETTINGS, SCHEDULE EDITOR & BACKUPS ==================== */
+function scheduleEditorHtml(prefix = 'weekly') {
+  const order = [6, 0, 1, 2, 3, 4, 5];
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return order.map(i => {
+    const s = weeklyScheduleForDay(i);
+    return `
+      <article class="schedule-day-card ${s.isNonScheduled ? 'is-ns' : ''}" data-weekday="${i}">
+        <div class="schedule-day-head">
+          <div class="schedule-day-title">
+            <span class="day-orb">${names[i].slice(0, 3)}</span>
+            <div>
+              ${names[i]}<br>
+              <button type="button" class="schedule-copy" data-copy-day="${i}">Copy to all days</button>
+            </div>
+          </div>
+          <label class="inline-check">
+            <input type="checkbox" id="${prefix}Ns${i}" ${s.isNonScheduled ? 'checked' : ''} />
+            <span>Nonscheduled</span>
+          </label>
+        </div>
+        <div class="schedule-day-fields">
+          <div class="field"><label for="${prefix}Start${i}">Begin Tour</label><input id="${prefix}Start${i}" type="text" value="${formatClock(s.start)}" /></div>
+          <div class="field"><label for="${prefix}End${i}">End Tour</label><input id="${prefix}End${i}" type="text" value="${formatClock(s.end)}" /></div>
+          <div class="field"><label for="${prefix}Lunch${i}">Lunch (min)</label><input id="${prefix}Lunch${i}" type="number" min="0" max="180" value="${s.lunchMinutes}" /></div>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function readScheduleEditorDay(prefix, i) {
+  return normalizeWeeklyScheduleEntry({
+    isNonScheduled: document.getElementById(`${prefix}Ns${i}`).checked,
+    start: document.getElementById(`${prefix}Start${i}`).value,
+    end: document.getElementById(`${prefix}End${i}`).value,
+    lunchMinutes: document.getElementById(`${prefix}Lunch${i}`).value
+  }, i);
+}
+
+function writeScheduleEditorDay(prefix, i, s) {
+  const card = document.getElementById(`${prefix}Ns${i}`)?.closest('.schedule-day-card');
+  if (!card) return;
+  document.getElementById(`${prefix}Ns${i}`).checked = Boolean(s.isNonScheduled);
+  document.getElementById(`${prefix}Start${i}`).value = formatClock(s.start);
+  document.getElementById(`${prefix}End${i}`).value = formatClock(s.end);
+  document.getElementById(`${prefix}Lunch${i}`).value = Number(s.lunchMinutes || 0);
+  card.classList.toggle('is-ns', Boolean(s.isNonScheduled));
+}
+
+function refreshScheduleEditor(prefix = 'weekly') {
+  const host = document.getElementById(prefix === 'setup' ? 'setupScheduleEditor' : 'weeklyScheduleEditor');
+  if (!host) return;
+  host.innerHTML = scheduleEditorHtml(prefix);
+  host.querySelectorAll(`[id^="${prefix}Ns"]`).forEach(box => {
+    box.addEventListener('change', () => box.closest('.schedule-day-card').classList.toggle('is-ns', box.checked));
+  });
+  host.querySelectorAll('[data-copy-day]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const source = readScheduleEditorDay(prefix, Number(btn.dataset.copyDay));
+      for (let d = 0; d < 7; d++) writeScheduleEditorDay(prefix, d, source);
+      showToast('Copied schedule across all days.', 'good');
+    });
+  });
+}
+
+function saveScheduleEditor(prefix = 'weekly') {
+  const next = {};
+  for (let i = 0; i < 7; i++) {
+    const start = parseClockText(document.getElementById(`${prefix}Start${i}`).value);
+    const end = parseClockText(document.getElementById(`${prefix}End${i}`).value);
+    if (!start || !end) throw new Error('Enter valid Begin Tour and End Tour times for every weekday.');
+    next[i] = normalizeWeeklyScheduleEntry({
+      isNonScheduled: document.getElementById(`${prefix}Ns${i}`).checked,
+      start, end,
+      lunchMinutes: document.getElementById(`${prefix}Lunch${i}`).value
+    }, i);
+  }
+  state.settings.scheduleByWeekday = next;
+  state.settings.schedule = {};
+  for (let i = 0; i < 7; i++) state.settings.schedule[i] = { work: !next[i].isNonScheduled, start: next[i].start, end: next[i].end };
+  state.settings.lunchMinutes = Number(next[1]?.lunchMinutes || 30);
+  return next;
+}
+
+function renderSettings() {
+  refreshScheduleEditor('weekly');
+  const p = state.settings.profile || PROFILE_DEFAULTS;
+  for (const key of Object.keys(PROFILE_DEFAULTS)) {
+    const id = 'profile' + key[0].toUpperCase() + key.slice(1);
+    const el = document.getElementById(id);
+    if (el) el.value = p[key] || '';
+  }
+  document.getElementById('profileSummary').textContent = [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Optional report & 3971 header';
+
+  for (const [id, k] of [
+    ['setAlRate', 'alRate'], ['setSlRate', 'slRate'], ['setAlBonus', 'alBonus'],
+    ['setAdvancedAl', 'advancedAl'], ['setOpeningAl', 'openingAl'], ['setOpeningSl', 'openingSl'],
+    ['setBaselineAlUsed', 'baselineAlUsed'], ['setBaselineSlUsed', 'baselineSlUsed']
+  ]) {
+    document.getElementById(id).value = state.settings[k] || 0;
+  }
+  document.getElementById('setBalanceDate').value = state.settings.balanceDate || '';
+  document.getElementById('setLeaveYearStart').value = state.settings.leaveYearStart || '';
+  document.getElementById('setLeaveYearEnd').value = state.settings.leaveYearEnd || '';
+  document.getElementById('penaltyExclusionStart').value = state.settings.penaltyExclusionStart || '';
+  document.getElementById('penaltyExclusionEnd').value = state.settings.penaltyExclusionEnd || '';
+
+  const s3971 = state.settings.ps3971 || {};
+  document.getElementById('ps3971PayLocation').value = s3971.payLocation || '';
+  document.getElementById('ps3971DaCode').value = s3971.daCode || '';
+  document.getElementById('ps3971Contact').value = s3971.contact || '';
+  document.getElementById('ps3971DoNotCall').checked = Boolean(s3971.doNotCall);
+
+  const order = [6, 0, 1, 2, 3, 4, 5], abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const activeDays = order.filter(i => !weeklyScheduleForDay(i).isNonScheduled).map(i => abbr[i]).join(', ');
+  document.getElementById('scheduleSummary').textContent = activeDays || 'No regular workdays';
+  document.getElementById('accrualSummary').textContent = `AL ${state.settings.alRate}/PP · SL ${state.settings.slRate}/PP`;
+  document.getElementById('lastBackupSummary').textContent = state.settings.lastBackupAt
+    ? `Last backup: ${state.settings.lastBackupAt.slice(0, 10)}`
+    : 'No backup exported yet';
+
+  document.getElementById('anchorList').innerHTML = `
+    <div class="table-frame"><table>
+      <tr><th>Pay year</th><th>Anchor PP</th><th>Week 1 start</th><th>Periods</th><th></th></tr>
+      ${[...state.settings.payAnchors].sort((a, b) => a.year - b.year).map(a => `
+        <tr class="tabular">
+          <td>${a.year}</td><td>${pad(a.pp)}</td><td>${a.start}</td><td>${a.count}</td>
+          <td><button type="button" class="btn small danger" data-del-anchor="${a.year}:${a.pp}">Delete</button></td>
+        </tr>
+      `).join('')}
+    </table></div>
+  `;
+}
+
+async function exportBackupJson(mode = 'download') {
+  const status = document.getElementById('backupExportStatus');
+  const name = `tourclicks-backup-${todayIso()}.json`;
+  state.settings.lastBackupAt = new Date().toISOString();
+  await saveState();
+  const text = JSON.stringify(state);
+  const bytes = new TextEncoder().encode(text);
+  const mb = (bytes.length / 1048576).toFixed(2);
+
+  if (mode === 'share') {
+    const res = await shareOrDownloadFile(name, bytes, 'application/json', 'TourClicks Backup');
+    status.textContent = res.ok ? `Backup (${mb} MB) ${res.method}.` : 'Backup canceled.';
+    if (res.ok) showToast(`Backup ${res.method} (${mb} MB)`, 'good');
+  } else {
+    const ok = await downloadBytes(name, bytes, 'application/json');
+    status.textContent = ok ? `Backup downloaded (${mb} MB).` : 'Backup canceled.';
+    if (ok) showToast(`Backup downloaded (${mb} MB)`, 'good');
+  }
+  renderSettings();
+}
+
+/* ==================== SETUP WIZARD & PWA BANNER ==================== */
+function renderSetupStep(step) {
+  setupStep = Math.max(0, Math.min(2, step));
+  document.querySelectorAll('.setup-step').forEach(x => x.classList.toggle('active', Number(x.dataset.step) === setupStep));
+  document.querySelectorAll('.setup-progress span').forEach((x, i) => x.classList.toggle('active', i <= setupStep));
+  document.getElementById('setupBack').style.visibility = setupStep === 0 ? 'hidden' : 'visible';
+  document.getElementById('setupNext').textContent = setupStep === 2 ? 'Finish setup' : 'Continue';
+}
+
+function openSetupWizard(force = false) {
+  const dialog = document.getElementById('setupDialog');
+  if (!dialog || (!force && state.settings.setupComplete)) return;
+  renderSetupStep(0);
+  refreshScheduleEditor('setup');
+  document.getElementById('setupBalanceDate').value = state.settings.balanceDate || todayIso();
+  document.getElementById('setupAlRate').value = state.settings.alRate || 6;
+  document.getElementById('setupSlRate').value = state.settings.slRate || 4;
+  if (!dialog.open) dialog.showModal();
+}
+
+async function finishSetupWizard() {
+  try {
+    saveScheduleEditor('setup');
+    state.settings.alRate = Number(document.getElementById('setupAlRate').value || 6);
+    state.settings.slRate = Number(document.getElementById('setupSlRate').value || 4);
+    state.settings.openingAl = Number(document.getElementById('setupAvailableAl').value || 0);
+    state.settings.openingSl = Number(document.getElementById('setupCurrentSl').value || 0);
+    state.settings.baselineAlUsed = 0;
+    state.settings.baselineSlUsed = 0;
+    state.settings.advancedAl = 0;
+    state.settings.balanceDate = document.getElementById('setupBalanceDate').value || todayIso();
+    state.settings.setupComplete = true;
+    await saveState();
+    document.getElementById('setupDialog').close();
+    renderAll();
+    showToast('TourClicks setup saved.', 'good');
+  } catch (err) {
+    showToast(err.message, 'bad');
+  }
+}
+
+function initPwaBanner() {
+  const banner = document.getElementById('pwaBanner');
+  if (!banner) return;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('tourclicks-pwa-banner-dismissed') === '1'; } catch (_) {}
+  if (!isStandalone && !dismissed) banner.classList.remove('hidden');
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandalone) banner.classList.remove('hidden');
+  });
+
+  document.getElementById('pwaInstallBtn')?.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+    } else {
+      showToast('In Chrome/Edge tap Menu ⋮ → Install App. On iPhone Safari tap Share → Add to Home Screen.', 'info', 5200);
+    }
+  });
+
+  document.getElementById('requestPersistentStorage')?.addEventListener('click', async () => {
+    const status = document.getElementById('webStorageStatus');
+    if (!navigator.storage?.persist) {
+      status.textContent = 'Browser manages storage automatically. Export JSON backups regularly.';
+      return;
+    }
+    const granted = await navigator.storage.persist();
+    status.textContent = granted
+      ? 'Durable persistent storage granted by browser.'
+      : 'Browser declined persistent lock — export JSON backups regularly.';
+    showToast(status.textContent, granted ? 'good' : 'info');
+  });
+
+  document.getElementById('dismissPwaBanner')?.addEventListener('click', () => {
+    banner.classList.add('hidden');
+    try { localStorage.setItem('tourclicks-pwa-banner-dismissed', '1'); } catch (_) {}
+  });
+}
+
+/* ==================== EVENT BINDINGS & INIT ==================== */
+function renderAll() {
+  renderToday();
+  renderCalendar();
+  renderLeave();
+  renderSettings();
+  renderCalculators();
+  buildReport(false);
+}
+
+function bindEvents() {
+  const today = todayIso();
+  document.getElementById('workDate').value = today;
+  document.getElementById('timelineDate').value = today;
+  refreshLiveEntryTime(true);
+  document.getElementById('leaveStart').value = today;
+  document.getElementById('leaveEnd').value = today;
+  document.getElementById('reportTo').value = today;
+  document.getElementById('reportFrom').value = isoDate(addDays(new Date(), -13));
+  document.getElementById('ocrComparisonDate').value = today;
+  document.getElementById('calcSourceDate').value = today;
+
+  for (const id of PUNCH_ORDER) {
+    const a = document.getElementById(id), b = document.getElementById(id + 'UspsInput');
+    a.dataset.basePlaceholder = a.placeholder;
+    b.dataset.basePlaceholder = b.placeholder;
+    a.addEventListener('change', () => commitPunchInput(id, false));
+    b.addEventListener('change', () => commitPunchInput(id, true));
+    for (const el of [a, b]) {
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      });
+    }
+  }
+
+  // Navigation & Top Bar
+  document.querySelectorAll('#nav .nav-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+  document.getElementById('settingsNavBtn')?.addEventListener('click', () => switchView('settings'));
+  document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
+    const next = getTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    showToast(next === 'light' ? 'Postal Cobalt (Light) enabled' : 'Carbon & Sky (Dark) enabled', 'info', 2000);
+  });
+  document.getElementById('headerTimerPill')?.addEventListener('click', () => {
+    switchView('today');
+    document.getElementById('timerPanel')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // Today Date & Punches
+  document.getElementById('workDate').addEventListener('change', e => setActiveDate(e.target.value));
+  document.getElementById('prevDayBtn').addEventListener('click', () => setActiveDate(isoDate(addDays(parseDate(activeDate()), -1))));
+  document.getElementById('nextDayBtn').addEventListener('click', () => setActiveDate(isoDate(addDays(parseDate(activeDate()), 1))));
+  document.getElementById('jumpTodayBtn').addEventListener('click', () => setActiveDate(todayIso()));
+  document.getElementById('openToday1260Btn')?.addEventListener('click', () => open1260Dialog(activeDate()));
+
+  document.getElementById('heroStampBtn').addEventListener('click', e => {
+    const target = e.currentTarget.dataset.targetPunch;
+    if (!target) return;
+    const day = getDay(activeDate());
+    day[target] = nowTime();
+    queueSave();
+    renderToday();
+    renderCalendar();
+    showToast(`Stamped ${PUNCH_LABELS[target][1]} (${formatUspsFromClock(day[target])})`, 'good');
+  });
+
+  document.querySelectorAll('[data-now]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.now;
+    const day = getDay(activeDate());
+    day[id] = nowTime();
+    queueSave();
+    renderToday();
+    renderCalendar();
+    showToast(`Stamped ${PUNCH_LABELS[id][0]} · ${formatUspsFromClock(day[id])}`, 'good');
+  }));
+
+  document.getElementById('schedStart').addEventListener('change', e => {
+    const v = parseClockText(e.target.value);
+    if (!v && e.target.value.trim()) return showToast('Enter valid time like 5:00 AM or 05:00', 'bad');
+    const d = getDay(activeDate()); d.schedStart = v || ''; d.scheduleSource = 'manual';
+    queueSave(); renderToday(); renderCalendar();
+  });
+  document.getElementById('schedEnd').addEventListener('change', e => {
+    const v = parseClockText(e.target.value);
+    if (!v && e.target.value.trim()) return showToast('Enter valid time like 1:30 PM or 13:30', 'bad');
+    const d = getDay(activeDate()); d.schedEnd = v || ''; d.scheduleSource = 'manual';
+    queueSave(); renderToday(); renderCalendar();
+  });
+  document.getElementById('dayLunch').addEventListener('change', e => {
+    const d = getDay(activeDate());
+    d.lunchMinutes = Math.max(0, Math.min(180, Number(e.target.value || 0)));
+    d.scheduleSource = 'manual';
+    queueSave(); renderToday(); renderCalendar();
+  });
+  document.getElementById('dayStatus').addEventListener('change', e => {
+    const d = getDay(activeDate()); d.status = e.target.value; d.scheduleSource = 'manual';
+    queueSave(); renderToday(); renderCalendar();
+  });
+  document.getElementById('resetSchedule').addEventListener('click', () => {
+    const date = activeDate(), s = weeklyScheduleForDay(parseDate(date).getDay());
+    Object.assign(getDay(date), {
+      schedStart: s.start, schedEnd: s.end, lunchMinutes: s.lunchMinutes,
+      status: s.isNonScheduled ? 'off' : 'work', scheduleSource: 'weekly'
+    });
+    queueSave(); renderToday(); renderCalendar();
+    showToast('Reset to weekly schedule.', 'good');
+  });
+
+  document.getElementById('premiumOverride').addEventListener('change', e => {
+    getDay(activeDate()).premiumOverride = e.target.checked;
+    queueSave(); renderToday();
+  });
+  for (const id of ['regularOt', 'penaltyOt', 'nightHours']) {
+    document.getElementById(id).addEventListener('change', e => {
+      const day = getDay(activeDate());
+      if (day.premiumOverride) {
+        day[id] = Number(e.target.value || 0);
+        queueSave(); renderToday();
+      }
+    });
+  }
+
+  // Live Timers
+  document.querySelectorAll('[data-timer][data-action]').forEach(btn => {
+    btn.addEventListener('click', () => timerMutate(btn.dataset.timer, btn.dataset.action));
+  });
+
+  // Calculators
+  document.getElementById('uspsInput').addEventListener('input', renderCalculators);
+  document.getElementById('clockInput').addEventListener('input', renderCalculators);
+  document.getElementById('calcFormat').addEventListener('change', e => convertCalcFormat(e.target.value));
+  for (const id of ['calcSchedStart', 'calcActualStart', 'calcSchedEnd', 'calcNormalLunch', 'calcOutLunch', 'calcInLunch']) {
+    document.getElementById(id).addEventListener('input', calcMakeup);
+  }
+  document.getElementById('useSelectedDayCalc').addEventListener('click', () => fillCalculatorFromDate(activeDate()));
+  document.getElementById('calcSourceDate').addEventListener('change', e => fillCalculatorFromDate(e.target.value));
+  document.getElementById('clearCalcInputs').addEventListener('click', clearCalculatorInputs);
+
+  for (const [cId, uId] of [['calcLeaveFromClock', 'calcLeaveFromUsps'], ['calcLeaveThruClock', 'calcLeaveThruUsps']]) {
+    document.getElementById(cId).addEventListener('change', () => syncTimePair(cId, uId, 'clock', updatePartialCalculator));
+    document.getElementById(uId).addEventListener('change', () => syncTimePair(cId, uId, 'usps', updatePartialCalculator));
+  }
+  document.getElementById('calcLeaveLunchMode')?.addEventListener('change', updatePartialCalculator);
+  document.getElementById('calcLeaveLunchMin')?.addEventListener('input', updatePartialCalculator);
+  document.getElementById('copyPartialLeaveToEntry').addEventListener('click', () => {
+    const from = pairValue('calcLeaveFromClock', 'calcLeaveFromUsps');
+    const thru = pairValue('calcLeaveThruClock', 'calcLeaveThruUsps');
+    if (!from || !thru) return showToast('Enter valid From and Thru times first.', 'warn');
+    document.getElementById('leaveFromClock').value = formatClock(from);
+    document.getElementById('leaveFromUsps').value = formatUspsFromClock(from);
+    document.getElementById('leaveThruClock').value = formatClock(thru);
+    document.getElementById('leaveThruUsps').value = formatUspsFromClock(thru);
+    document.getElementById('leaveLunchMode').value = document.getElementById('calcLeaveLunchMode').value;
+    document.getElementById('leaveLunchMinutes').value = document.getElementById('calcLeaveLunchMin').value;
+    const d = activeDate();
+    document.getElementById('leaveStart').value = d;
+    document.getElementById('leaveEnd').value = d;
+    updatePartialStatus();
+    syncOfficialLeaveCode(false);
+    switchView('leave');
+    showToast('Interval & lunch setting copied to Leave & 3971.', 'good');
+  });
+
+  // Calendar
+  document.getElementById('prevMonth').addEventListener('click', () => { calendarCursor.setMonth(calendarCursor.getMonth() - 1); renderCalendar(); });
+  document.getElementById('nextMonth').addEventListener('click', () => { calendarCursor.setMonth(calendarCursor.getMonth() + 1); renderCalendar(); });
+  document.getElementById('closeDayDialog').addEventListener('click', () => document.getElementById('dayDialog').close());
+  document.getElementById('dayDialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+  // Timeline
+  document.getElementById('timelineDate').addEventListener('change', e => setActiveDate(e.target.value));
+  document.getElementById('timelineDateStrip').addEventListener('click', e => {
+    const btn = e.target.closest('[data-date]');
+    if (btn) setActiveDate(btn.dataset.date);
+  });
+  const entryTimeEl = document.getElementById('entryTime');
+  const entryTimeUspsEl = document.getElementById('entryTimeUsps');
+  if (entryTimeEl) {
+    const lockManualClock = () => {
+      entryTimeEl.classList.remove('field-error');
+      entryTimeUspsEl?.classList.remove('field-error');
+      entryTimeLastSource = 'clock';
+      if (!entryTimeLockedManual) {
+        entryTimeLockedManual = true;
+        updateEntryTimeLabel();
+      }
+    };
+    const syncClockToUsps = () => {
+      lockManualClock();
+      const val = entryTimeEl.value.trim();
+      if (val && entryTimeUspsEl) {
+        const u = formatUspsFromClock(val);
+        if (u) entryTimeUspsEl.value = u;
+      }
+    };
+    entryTimeEl.addEventListener('pointerdown', lockManualClock);
+    entryTimeEl.addEventListener('mousedown', lockManualClock);
+    entryTimeEl.addEventListener('focus', lockManualClock);
+    entryTimeEl.addEventListener('keydown', lockManualClock);
+    entryTimeEl.addEventListener('input', syncClockToUsps);
+    entryTimeEl.addEventListener('change', syncClockToUsps);
+    document.getElementById('entryTimePickerBtn')?.addEventListener('click', () => {
+      lockManualClock();
+      entryTimeEl.focus();
+      if (typeof entryTimeEl.showPicker === 'function') {
+        try { entryTimeEl.showPicker(); } catch (_) {}
+      }
+    });
+  }
+  if (entryTimeUspsEl) {
+    let pendingUspsSelect = false;
+    const lockManualUsps = () => {
+      entryTimeUspsEl.classList.remove('field-error');
+      entryTimeEl?.classList.remove('field-error');
+      entryTimeLastSource = 'usps';
+      if (!entryTimeLockedManual) {
+        entryTimeLockedManual = true;
+        updateEntryTimeLabel();
+      }
+    };
+    entryTimeUspsEl.addEventListener('focus', () => {
+      const wasLive = !entryTimeLockedManual;
+      lockManualUsps();
+      if (wasLive) {
+        pendingUspsSelect = true;
+        entryTimeUspsEl.select();
+      }
+    });
+    entryTimeUspsEl.addEventListener('mouseup', e => {
+      if (pendingUspsSelect) {
+        pendingUspsSelect = false;
+        e.preventDefault();
+        entryTimeUspsEl.select();
+      }
+    });
+    entryTimeUspsEl.addEventListener('input', () => {
+      pendingUspsSelect = false;
+      lockManualUsps();
+      const raw = entryTimeUspsEl.value.trim();
+      const canonical = uspsToClock(raw);
+      if (canonical && entryTimeEl) {
+        entryTimeEl.value = canonical.slice(0, 5);
+      }
+    });
+    entryTimeUspsEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); entryTimeUspsEl.blur(); }
+    });
+    entryTimeUspsEl.addEventListener('blur', () => {
+      const raw = entryTimeUspsEl.value.trim();
+      if (!raw && !entryTimeEl?.value.trim()) {
+        refreshLiveEntryTime(true);
+        return;
+      }
+      if (!raw && entryTimeEl?.value.trim()) {
+        entryTimeLastSource = 'clock';
+        entryTimeUspsEl.value = formatUspsFromClock(entryTimeEl.value);
+        return;
+      }
+      const canonical = uspsToClock(raw);
+      if (canonical) {
+        entryTimeUspsEl.classList.remove('field-error');
+        entryTimeUspsEl.value = formatUspsFromClock(canonical);
+        if (entryTimeEl) entryTimeEl.value = canonical.slice(0, 5);
+      } else {
+        entryTimeUspsEl.classList.add('field-error');
+        showToast('Enter USPS hundredths like 05.00 or 13.50 (or tap Now).', 'bad');
+      }
+    });
+  }
+  document.getElementById('entryTimeNowBtn')?.addEventListener('click', () => {
+    refreshLiveEntryTime(true);
+    showToast('Entry time set to live current time.', 'info', 1600);
+  });
+  document.getElementById('entryImages').addEventListener('change', e => {
+    const count = e.target.files?.length || 0;
+    document.getElementById('entryImagesLabel').textContent = count ? `${count} photo(s) selected.` : 'Images are compressed locally before storage.';
+  });
+  document.getElementById('addEntry').addEventListener('click', addTimelineEntry);
+  document.getElementById('timeline').addEventListener('click', e => {
+    const del = e.target.closest('[data-del-entry]');
+    if (del && confirm('Delete this timeline entry?')) {
+      state.entries = state.entries.filter(x => x.id !== del.dataset.delEntry);
+      queueSave(); renderTimeline(activeDate()); renderCalendar();
+    }
+    const openImg = e.target.closest('[data-open-img]');
+    if (openImg) {
+      const [eId, idx] = openImg.dataset.openImg.split(':');
+      openTimelineImage(eId, Number(idx));
+    }
+  });
+  document.getElementById('exportDay').addEventListener('click', () => {
+    const date = activeDate();
+    downloadText(`tourclicks-${date}.json`, JSON.stringify({
+      day: getDay(date),
+      entries: state.entries.filter(e => e.date === date),
+      leave: state.leaves.filter(l => l.date === date)
+    }, null, 2), 'application/json');
+    showToast(`Exported ${date} JSON.`, 'good');
+  });
+
+  // Image Viewer Modal
+  document.getElementById('closeImageDialog').addEventListener('click', () => document.getElementById('imageDialog').close());
+  document.getElementById('saveImageButton').addEventListener('click', async () => {
+    if (!activeTimelineImage) return;
+    const bytes = dataUrlToUint8Array(activeTimelineImage.img.data);
+    const name = `tourclicks-${activeTimelineImage.entry.date}-${activeTimelineImage.index + 1}.jpg`;
+    await downloadBytes(name, bytes, 'image/jpeg');
+    document.getElementById('imageActionStatus').textContent = 'Downloaded.';
+  });
+  document.getElementById('shareImageButton').addEventListener('click', async () => {
+    if (!activeTimelineImage) return;
+    const bytes = dataUrlToUint8Array(activeTimelineImage.img.data);
+    const name = `tourclicks-${activeTimelineImage.entry.date}-${activeTimelineImage.index + 1}.jpg`;
+    const res = await shareOrDownloadFile(name, bytes, 'image/jpeg', 'TourClicks Photo');
+    document.getElementById('imageActionStatus').textContent = res.ok ? `Image ${res.method}.` : '';
+  });
+
+  // Leave, FMLA, Holidays & PS Form 3971
+  document.getElementById('leaveCharge').addEventListener('change', () => syncOfficialLeaveCode(true));
+  document.getElementById('leaveReason').addEventListener('change', () => syncOfficialLeaveCode(true));
+  document.getElementById('leaveProtection').addEventListener('change', () => syncOfficialLeaveCode(true));
+  document.getElementById('leaveCode')?.addEventListener('input', e => {
+    if (e.target.value.trim()) {
+      e.target.dataset.userEdited = '1';
+      syncOfficialLeaveCode(false);
+    } else {
+      delete e.target.dataset.userEdited;
+      syncOfficialLeaveCode(false);
+    }
+  });
+  for (const id of ['leaveStart', 'leaveEnd', 'leaveDailyHours', 'markOffUnavailable']) {
+    document.getElementById(id).addEventListener('change', () => {
+      if (id === 'leaveStart') {
+        syncLeaveLunchBaselineForDate(document.getElementById('leaveStart').value);
+      }
+      leavePreviewBuilt = false;
+      document.getElementById('leavePreview').innerHTML = '';
+      updatePartialStatus();
+      syncOfficialLeaveCode(false);
+    });
+  }
+  document.getElementById('leaveLunchMode')?.addEventListener('change', () => {
+    leavePreviewBuilt = false;
+    document.getElementById('leavePreview').innerHTML = '';
+    updatePartialStatus();
+    syncOfficialLeaveCode(false);
+  });
+  document.getElementById('leaveLunchMinutes')?.addEventListener('input', e => {
+    e.target.dataset.userEdited = '1';
+    leavePreviewBuilt = false;
+    document.getElementById('leavePreview').innerHTML = '';
+    updatePartialStatus();
+    syncOfficialLeaveCode(false);
+  });
+  document.getElementById('leaveManualHours')?.addEventListener('input', () => {
+    leavePreviewBuilt = false;
+    document.getElementById('leavePreview').innerHTML = '';
+    updatePartialStatus();
+    syncOfficialLeaveCode(false);
+  });
+  syncLeaveLunchBaselineForDate(today);
+  syncOfficialLeaveCode(true);
+  for (const [cId, uId] of [['leaveFromClock', 'leaveFromUsps'], ['leaveThruClock', 'leaveThruUsps']]) {
+    document.getElementById(cId).addEventListener('change', () => {
+      leavePreviewBuilt = false;
+      syncTimePair(cId, uId, 'clock', () => {
+        updatePartialStatus();
+        syncOfficialLeaveCode(false);
+      });
+    });
+    document.getElementById(uId).addEventListener('change', () => {
+      leavePreviewBuilt = false;
+      syncTimePair(cId, uId, 'usps', () => {
+        updatePartialStatus();
+        syncOfficialLeaveCode(false);
+      });
+    });
+  }
+  document.getElementById('previewLeave').addEventListener('click', buildLeavePreview);
+  document.getElementById('addLeave').addEventListener('click', saveLeaveRequest);
+
+  document.getElementById('ps3971Panel').addEventListener('click', e => {
+    const btn = e.target.closest('[data-generate-3971]');
+    if (btn) open3971Preview(btn.getAttribute('data-generate-3971'));
+  });
+  for (const revId of ['p3971RevBegin', 'p3971RevLunchOut', 'p3971RevLunchIn', 'p3971RevEnd']) {
+    document.getElementById(revId)?.addEventListener('change', () => {
+      recalc3971RevisedTotal();
+      refresh3971LiveCanvas();
+    });
+  }
+  document.getElementById('ps3971Dialog').addEventListener('input', refresh3971LiveCanvas);
+  document.getElementById('ps3971Dialog').addEventListener('change', refresh3971LiveCanvas);
+  document.getElementById('close3971Dialog').addEventListener('click', () => document.getElementById('ps3971Dialog').close());
+  document.getElementById('cancel3971').addEventListener('click', () => document.getElementById('ps3971Dialog').close());
+  document.getElementById('save3971Pdf').addEventListener('click', () => export3971Pdf('download'));
+  document.getElementById('share3971Pdf').addEventListener('click', () => export3971Pdf('share'));
+
+  // Fillable Official PS Form 1260 Modal Events
+  document.getElementById('p1260RowsBody')?.addEventListener('input', e => {
+    const tr = e.target.closest('tr[data-1260-idx]');
+    if (!tr) return;
+    const idx = Number(tr.getAttribute('data-1260-idx'));
+    const field = e.target.getAttribute('data-1260-field');
+    if (!ps1260RowsState[idx] || !field) return;
+    ps1260RowsState[idx][field] = e.target.value.trim();
+    refresh1260LiveCanvas();
+  });
+  document.getElementById('p1260RowsBody')?.addEventListener('change', e => {
+    const tr = e.target.closest('tr[data-1260-idx]');
+    if (!tr) return;
+    const idx = Number(tr.getAttribute('data-1260-idx'));
+    const field = e.target.getAttribute('data-1260-field');
+    if (!ps1260RowsState[idx] || !field) return;
+    const val = e.target.value.trim();
+    ps1260RowsState[idx][field] = val;
+    if (field === 'clockTime') {
+      const parsed = parseClockText(val);
+      if (parsed) {
+        ps1260RowsState[idx].clockTime = formatClockShort(parsed);
+        ps1260RowsState[idx].uspsTime = formatUspsFromClock(parsed);
+        render1260RowsTable();
+      }
+    } else if (field === 'uspsTime') {
+      const parsed = uspsToClock(val);
+      if (parsed) {
+        ps1260RowsState[idx].clockTime = formatClockShort(parsed);
+        ps1260RowsState[idx].uspsTime = formatUspsFromClock(parsed);
+        render1260RowsTable();
+      }
+    }
+    recalc1260TotalsFromRows();
+    refresh1260LiveCanvas();
+  });
+  document.getElementById('p1260AddMvRow')?.addEventListener('click', () => {
+    if (ps1260RowsState.length >= 6) return showToast('Official PS Form 1260 fits up to 6 transaction rows.', 'warn');
+    const p = state.settings.profile || {};
+    const s1260 = state.settings.ps1260 || {};
+    ps1260RowsState.push({
+      dayIndicator: '',
+      mmdd: mmddFromIso(active1260Date || activeDate()),
+      ringType: 'MV',
+      opnLu: s1260.operationNo || p.financeNumber || '',
+      routeNo: document.getElementById('p1260Route')?.value.trim().slice(0, 5) || '',
+      clockTime: '',
+      uspsTime: ''
+    });
+    render1260RowsTable();
+    refresh1260LiveCanvas();
+  });
+  document.getElementById('p1260ResetFromDay')?.addEventListener('click', () => {
+    ps1260RowsState = buildDefault1260Rows(active1260Date || activeDate());
+    render1260RowsTable();
+    recalc1260TotalsFromRows();
+    refresh1260LiveCanvas();
+    showToast('Reset 1260 rows from saved day.', 'info');
+  });
+  document.getElementById('ps1260Dialog')?.addEventListener('input', refresh1260LiveCanvas);
+  document.getElementById('ps1260Dialog')?.addEventListener('change', refresh1260LiveCanvas);
+  document.getElementById('close1260Dialog')?.addEventListener('click', () => document.getElementById('ps1260Dialog').close());
+  document.getElementById('cancel1260')?.addEventListener('click', () => document.getElementById('ps1260Dialog').close());
+  document.getElementById('save1260Pdf')?.addEventListener('click', () => export1260Pdf('download'));
+  document.getElementById('share1260Pdf')?.addEventListener('click', () => export1260Pdf('share'));
+
+  document.getElementById('addCase').addEventListener('click', () => {
+    const name = document.getElementById('caseName').value.trim();
+    const expiry = document.getElementById('caseExpiry').value;
+    if (!name || !expiry) return showToast('Enter a case label and expiration date.', 'warn');
+    state.fmlaCases.push({
+      id: uid(), name,
+      type: document.getElementById('caseType').value,
+      expiry,
+      reminder: Number(document.getElementById('caseReminder').value || 30),
+      reference: document.getElementById('caseReference').value.trim(),
+      details: document.getElementById('caseDetails').value.trim()
+    });
+    for (const id of ['caseName', 'caseReference', 'caseDetails']) document.getElementById(id).value = '';
+    queueSave(); renderLeave(); renderCalendar(); renderAlerts();
+    showToast('FMLA case saved.', 'good');
+  });
+
+  document.getElementById('holidayActual').addEventListener('change', e => {
+    if (e.target.value) document.getElementById('holidayObserved').value = isoDate(observedForMonFri(parseDate(e.target.value)));
+  });
+  document.getElementById('addHoliday').addEventListener('click', () => {
+    const actual = document.getElementById('holidayActual').value;
+    const observed = document.getElementById('holidayObserved').value;
+    const name = document.getElementById('holidayName').value.trim();
+    if (!actual || !observed || !name) return showToast('Enter holiday name, actual date, and designated date.', 'warn');
+    state.holidays.push({
+      id: uid(), actual, observed, name,
+      worked: document.getElementById('holidayWorked').value === 'yes',
+      exchange: document.getElementById('holidayExchange').value === 'yes',
+      credit: Number(document.getElementById('holidayCredit').value || 0),
+      code: document.getElementById('holidayCode').value.trim(),
+      assignmentStatus: document.getElementById('holidayAssignmentStatus').value,
+      volunteeredAt: document.getElementById('holidayVolunteeredAt').value,
+      schedulePostedAt: document.getElementById('holidaySchedulePostedAt').value,
+      notifiedAt: document.getElementById('holidayNotifiedAt').value,
+      assignmentNotes: document.getElementById('holidayAssignmentNotes').value.trim()
+    });
+    for (const id of ['holidayVolunteeredAt', 'holidaySchedulePostedAt', 'holidayNotifiedAt', 'holidayAssignmentNotes']) {
+      document.getElementById(id).value = '';
+    }
+    document.getElementById('holidayAssignmentStatus').value = 'not-reviewed';
+    queueSave(); renderLeave(); renderCalendar();
+    showToast('Holiday record saved.', 'good');
+  });
+
+  document.getElementById('leave').addEventListener('click', e => {
+    const dc = e.target.closest('[data-del-case]');
+    if (dc && confirm('Delete this FMLA case?')) {
+      state.fmlaCases = state.fmlaCases.filter(x => x.id !== dc.dataset.delCase);
+      queueSave(); renderLeave(); renderCalendar(); renderAlerts();
+    }
+    const dl = e.target.closest('[data-del-leave]');
+    if (dl && confirm('Delete this leave entry?')) {
+      state.leaves = state.leaves.filter(x => x.id !== dl.dataset.delLeave);
+      queueSave(); renderLeave(); renderCalendar(); renderToday();
+    }
+    const dh = e.target.closest('[data-del-holiday]');
+    if (dh && confirm('Delete this holiday record?')) {
+      state.holidays = state.holidays.filter(x => x.id !== dh.dataset.delHoliday);
+      queueSave(); renderLeave(); renderCalendar();
+    }
+  });
+
+  // Reports & OCR
+  document.getElementById('reportPrivacy').addEventListener('change', e => {
+    state.settings.reportPrivacy = e.target.value;
+    queueSave();
+    renderReportProfile();
+  });
+  document.getElementById('buildReport').addEventListener('click', () => buildReport(true));
+  document.getElementById('exportPdfBtn').addEventListener('click', () => handleReportPdf('download'));
+  document.getElementById('sharePdfBtn').addEventListener('click', () => handleReportPdf('share'));
+  document.getElementById('printReport').addEventListener('click', () => { buildReport(false); window.print(); });
+  document.getElementById('exportCsv').addEventListener('click', exportCsv);
+
+  document.getElementById('ocrImageInput').addEventListener('change', e => loadOcrImage(e.target.files?.[0]));
+  for (const id of ['ocrCropLeft', 'ocrCropTop', 'ocrCropRight', 'ocrCropBottom']) {
+    document.getElementById(id).addEventListener('input', renderOcrCanvas);
+  }
+  document.getElementById('ocrRotateLeft').addEventListener('click', () => { ocrRotation -= 90; renderOcrCanvas(); });
+  document.getElementById('ocrRotateRight').addEventListener('click', () => { ocrRotation += 90; renderOcrCanvas(); });
+  document.getElementById('runOcr').addEventListener('click', runBrowserOcr);
+  document.getElementById('parseOcrText').addEventListener('click', parseOcrReviewedText);
+  document.getElementById('compareOcr').addEventListener('click', compareOcrValues);
+  document.getElementById('saveOcrComparison').addEventListener('click', saveReviewedComparison);
+  document.getElementById('ocrComparisonHistory').addEventListener('click', e => {
+    const open = e.target.closest('[data-open-comparison]');
+    if (open) openSavedComparison(open.dataset.openComparison);
+    const del = e.target.closest('[data-delete-comparison]');
+    if (del && confirm('Delete this saved comparison?')) {
+      state.comparisons = state.comparisons.filter(c => c.id !== del.dataset.deleteComparison);
+      queueSave(); renderComparisonHistory();
+    }
+  });
+
+  // Settings
+  document.getElementById('saveEmployeeProfile').addEventListener('click', () => {
+    const p = {};
+    for (const key of Object.keys(PROFILE_DEFAULTS)) {
+      const id = 'profile' + key[0].toUpperCase() + key.slice(1);
+      p[key] = String(document.getElementById(id)?.value || '').trim();
+    }
+    state.settings.profile = p;
+    queueSave(); renderSettings(); renderReportProfile();
+    showToast('Employee profile saved.', 'good');
+  });
+
+  document.getElementById('saveSchedule').addEventListener('click', () => {
+    try {
+      saveScheduleEditor('weekly');
+      state.settings.setupComplete = true;
+      queueSave(); renderSettings(); renderToday(); renderCalendar();
+      showToast('Weekly schedule saved.', 'good');
+    } catch (err) {
+      showToast(err.message, 'bad');
+    }
+  });
+  document.getElementById('copyMondayWeekdays').addEventListener('click', () => {
+    const s = readScheduleEditorDay('weekly', 1);
+    for (const i of [2, 3, 4, 5]) writeScheduleEditorDay('weekly', i, s);
+    showToast('Copied Monday to Tue–Fri.', 'info');
+  });
+  document.getElementById('copyFirstWorkdayAll').addEventListener('click', () => {
+    let source = null;
+    for (const i of [6, 0, 1, 2, 3, 4, 5]) {
+      const s = readScheduleEditorDay('weekly', i);
+      if (!s.isNonScheduled) { source = s; break; }
+    }
+    if (!source) return showToast('Mark at least one workday first.', 'warn');
+    for (let i = 0; i < 7; i++) writeScheduleEditorDay('weekly', i, source);
+    showToast('Copied first workday to all 7 days.', 'info');
+  });
+  document.getElementById('resetWeeklySchedule').addEventListener('click', () => {
+    for (let i = 0; i < 7; i++) writeScheduleEditorDay('weekly', i, defaultScheduleByWeekday[i]);
+    showToast('Reset editor to defaults (tap Save to apply).', 'info');
+  });
+
+  document.getElementById('saveAccrual').addEventListener('click', () => {
+    for (const [k, id] of [
+      ['alRate', 'setAlRate'], ['slRate', 'setSlRate'], ['alBonus', 'setAlBonus'],
+      ['advancedAl', 'setAdvancedAl'], ['openingAl', 'setOpeningAl'], ['openingSl', 'setOpeningSl'],
+      ['baselineAlUsed', 'setBaselineAlUsed'], ['baselineSlUsed', 'setBaselineSlUsed']
+    ]) {
+      state.settings[k] = Number(document.getElementById(id).value || 0);
+    }
+    state.settings.balanceDate = document.getElementById('setBalanceDate').value;
+    state.settings.leaveYearStart = document.getElementById('setLeaveYearStart').value;
+    state.settings.leaveYearEnd = document.getElementById('setLeaveYearEnd').value;
+    queueSave(); renderLeave(); renderSettings();
+    showToast('Accrual settings saved.', 'good');
+  });
+
+  document.getElementById('save3971Defaults').addEventListener('click', () => {
+    state.settings.ps3971 = {
+      payLocation: document.getElementById('ps3971PayLocation').value.trim(),
+      daCode: document.getElementById('ps3971DaCode').value.trim(),
+      contact: document.getElementById('ps3971Contact').value.trim(),
+      doNotCall: document.getElementById('ps3971DoNotCall').checked
+    };
+    queueSave();
+    showToast('PS Form 3971 defaults saved.', 'good');
+  });
+
+  document.getElementById('savePremiumSettings').addEventListener('click', () => {
+    const start = document.getElementById('penaltyExclusionStart').value;
+    const end = document.getElementById('penaltyExclusionEnd').value;
+    if ((start && !end) || (!start && end) || start > end) {
+      return showToast('Enter both exclusion dates in order, or leave both blank.', 'bad');
+    }
+    state.settings.penaltyExclusionStart = start;
+    state.settings.penaltyExclusionEnd = end;
+    queueSave(); renderToday(); renderSettings();
+    showToast('Premium settings saved.', 'good');
+  });
+
+  document.getElementById('addAnchor').addEventListener('click', () => {
+    const a = {
+      year: Number(document.getElementById('anchorYear').value),
+      pp: Number(document.getElementById('anchorPp').value),
+      start: document.getElementById('anchorDate').value,
+      count: Number(document.getElementById('anchorCount').value)
+    };
+    if (!a.year || !a.pp || !a.start) return showToast('Complete all pay-period anchor fields.', 'warn');
+    state.settings.payAnchors = state.settings.payAnchors.filter(x => !(x.year === a.year && x.pp === a.pp));
+    state.settings.payAnchors.push(a);
+    queueSave(); renderSettings(); renderToday(); renderCalendar();
+    showToast('Pay-period anchor saved.', 'good');
+  });
+  document.getElementById('anchorList').addEventListener('click', e => {
+    const del = e.target.closest('[data-del-anchor]');
+    if (!del) return;
+    if (state.settings.payAnchors.length <= 1) return showToast('At least one pay-period anchor is required.', 'warn');
+    const [yr, pp] = del.dataset.delAnchor.split(':').map(Number);
+    state.settings.payAnchors = state.settings.payAnchors.filter(x => !(x.year === yr && x.pp === pp));
+    queueSave(); renderSettings(); renderToday(); renderCalendar();
+  });
+
+  document.getElementById('exportBackup').addEventListener('click', () => exportBackupJson('download'));
+  document.getElementById('shareBackupBtn').addEventListener('click', () => exportBackupJson('share'));
+  document.getElementById('importBackup').addEventListener('change', async e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const incoming = JSON.parse(await f.text());
+      if (!incoming.settings) throw new Error('Invalid backup JSON');
+      state = incoming;
+      mergeDefaults();
+      await saveState();
+      renderAll();
+      showToast('Backup imported successfully!', 'good');
+    } catch (err) {
+      showToast('Could not import that backup file.', 'bad');
+    } finally {
+      e.target.value = '';
+    }
+  });
+  document.getElementById('rerunSetup').addEventListener('click', () => openSetupWizard(true));
+  document.getElementById('clearData').addEventListener('click', async () => {
+    if (confirm('Erase every TourClicks record and attachment from this browser?')) {
+      state = structuredClone(DEFAULT_STATE);
+      await saveState();
+      renderAll();
+      openSetupWizard(true);
+      showToast('All local data erased.', 'warn');
+    }
+  });
+
+  // Setup Wizard
+  document.getElementById('setupBack').addEventListener('click', () => renderSetupStep(setupStep - 1));
+  document.getElementById('setupNext').addEventListener('click', () => {
+    if (setupStep < 2) renderSetupStep(setupStep + 1);
+    else finishSetupWizard();
+  });
+  document.getElementById('setupSkip').addEventListener('click', async () => {
+    state.settings.setupComplete = true;
+    await saveState();
+    document.getElementById('setupDialog').close();
+    renderAll();
+  });
+  document.getElementById('setupCopyMonday').addEventListener('click', () => {
+    const s = readScheduleEditorDay('setup', 1);
+    for (const i of [2, 3, 4, 5]) writeScheduleEditorDay('setup', i, s);
+  });
+  document.getElementById('setupResetSchedule').addEventListener('click', () => {
+    for (let i = 0; i < 7; i++) writeScheduleEditorDay('setup', i, defaultScheduleByWeekday[i]);
+  });
+
+  // Support Dialog
+  document.getElementById('supportButton').addEventListener('click', () => document.getElementById('supportDialog').showModal());
+  document.getElementById('closeSupportDialog').addEventListener('click', () => document.getElementById('supportDialog').close());
+  document.getElementById('supportDialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  document.getElementById('emailSupport').addEventListener('click', () => {
+    const subject = encodeURIComponent(`TourClicks ${TC_VERSION} PWA bug report`);
+    const body = encodeURIComponent(
+      `TourClicks version: ${TC_VERSION} (Pure PWA)\nBrowser: ${navigator.userAgent}\nScreen: ${document.querySelector('.view.active')?.id || 'today'}\nDate: ${activeDate()}\n\nExpected:\n\nActual:\n\n(Do not attach EIN, medical info, or unredacted workplace documents.)`
+    );
+    window.open(`mailto:${SUPPORT_DEFAULTS.email}?subject=${subject}&body=${body}`, '_blank');
+  });
+}
+
+(async function initTourClicksPwa() {
+  applyTheme(getTheme());
+  await loadState();
+  bindEvents();
+  initPwaBanner();
+  renderAll();
+
+  // Support manifest shortcut ?view=calculator etc.
+  const urlView = new URLSearchParams(window.location.search).get('view');
+  if (urlView && document.getElementById(urlView)) {
+    switchView(urlView);
+  }
+
+  setTimeout(() => openSetupWizard(false), 120);
+  setInterval(() => {
+    renderTimers();
+    if (document.querySelector('.view.active')?.id === 'timelineView') {
+      refreshLiveEntryTime(false);
+    }
+  }, 1000);
+  setInterval(() => {
+    if (document.querySelector('.view.active')?.id === 'today' && activeDate() === todayIso()) {
+      renderChronologicalGlance();
+    }
+  }, 30000);
+
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW registration skipped:', err));
+  }
+})();
