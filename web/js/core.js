@@ -50,6 +50,13 @@ const TIMER_DEFAULTS = {
   lunch: { active: false, startedAt: null, accumulatedMs: 0 }
 };
 
+const HOLIDAY_POLICY_DEFAULTS = {
+  holidayLeaveMode: 'auto', // 'auto' (Career = paid Code 58, Noncareer = 0h unless overridden), 'always', 'off'
+  scheduleAwareDesignated: true,
+  defaultHolidayHours: 8,
+  defaultExchangeCode: '28'
+};
+
 const defaultScheduleByWeekday = {
   0: { isNonScheduled: true,  start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
   1: { isNonScheduled: false, start: '05:00:00', end: '13:30:00', lunchMinutes: 30 },
@@ -72,12 +79,13 @@ const defaultSchedule = {
 
 const DEFAULT_STATE = {
   settings: {
-    schemaVersion: 6,
+    schemaVersion: 7,
     setupComplete: false,
     scheduleByWeekday: defaultScheduleByWeekday,
     schedule: defaultSchedule,
     lunchMinutes: 30,
     autoServiceDay: true,
+    holidayPolicy: HOLIDAY_POLICY_DEFAULTS,
     alRate: 6,
     slRate: 4,
     alBonus: 4,
@@ -406,6 +414,7 @@ function migrateLegacyLeave(l) {
     'fmla-dependent': { reason: 'dependent-care', charge: 'unassigned', protection: 'fmla-dependent' },
     'lwop': { reason: 'other', charge: 'lwop', protection: 'none' },
     'holiday': { reason: 'other', charge: 'holiday', protection: 'none' },
+    'holiday-leave': { reason: 'other', charge: 'holiday-leave', protection: 'none' },
     'sdo': { reason: 'vacation', charge: 'none', protection: 'none', unavailable: true },
     'admin': { reason: 'other', charge: 'admin', protection: 'none' },
     'training': { reason: 'other', charge: 'other', protection: 'none' },
@@ -653,6 +662,10 @@ function mergeDefaults() {
   }
   state.settings.lunchMinutes = Number(state.settings.lunchMinutes || 30);
   state.settings.autoServiceDay = state.settings.autoServiceDay !== false;
+  state.settings.holidayPolicy = { ...HOLIDAY_POLICY_DEFAULTS, ...(state.settings.holidayPolicy || {}) };
+  state.settings.holidayPolicy.defaultHolidayHours = Math.max(0, Math.min(24, Number(state.settings.holidayPolicy.defaultHolidayHours ?? 8)));
+  state.settings.holidayPolicy.scheduleAwareDesignated = state.settings.holidayPolicy.scheduleAwareDesignated !== false;
+  state.settings.holidayPolicy.defaultExchangeCode = String(state.settings.holidayPolicy.defaultExchangeCode || '28').trim() || '28';
   state.settings.profile = { ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) };
   state.settings.support = { ...SUPPORT_DEFAULTS };
   state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';
@@ -679,6 +692,11 @@ function mergeDefaults() {
     h.schedulePostedAt = h.schedulePostedAt || '';
     h.notifiedAt = h.notifiedAt || '';
     h.assignmentNotes = h.assignmentNotes || '';
+    if (h.holidayLeaveHours != null && h.holidayLeaveHours !== '') {
+      h.holidayLeaveHours = Math.max(0, Number(h.holidayLeaveHours));
+    } else {
+      h.holidayLeaveHours = null;
+    }
   }
 
   for (const day of Object.values(state.days)) {
@@ -693,7 +711,7 @@ function mergeDefaults() {
 
   const hasExisting = Object.keys(state.days).length || state.entries.length || state.leaves.length || state.fmlaCases.length || state.holidays.length;
   if (prior.setupComplete == null && hasExisting) state.settings.setupComplete = true;
-  state.settings.schemaVersion = 6;
+  state.settings.schemaVersion = 7;
 }
 
 function getDay(date) {
@@ -741,8 +759,10 @@ function calcDay(day) {
   const late = startVariance == null ? null : Math.max(0, startVariance);
 
   const workedHours = worked == null ? null : worked / 60;
-  const isOff = day.status === 'off';
-  let straight = null, autoOt = null, autoPenalty = null, autoNight = null;
+  const hCtx = day?.date ? holidayContextForDate(day.date) : null;
+  const isActiveHoliday = Boolean(hCtx?.isActive);
+  const isOff = day.status === 'off' && !isActiveHoliday;
+  let straight = null, autoOt = null, autoPenalty = null, autoNight = null, holidayWork = null;
 
   if (workedHours != null) {
     const exStart = state.settings.penaltyExclusionStart || '';
@@ -751,10 +771,13 @@ function calcDay(day) {
     autoNight = nightMinutesForSegments(segments) / 60;
     if (isOff) {
       straight = 0;
+      holidayWork = 0;
       autoOt = Math.min(workedHours, 8);
       autoPenalty = Math.max(0, workedHours - 8);
     } else {
+      // On an active Holiday or Designated Holiday (ELM 434.4 / 434.5), up to 8.00h worked is Holiday-Worked Pay (Code 57, straight time)
       straight = Math.min(workedHours, 8);
+      holidayWork = isActiveHoliday ? straight : 0;
       autoOt = Math.min(Math.max(0, workedHours - 8), 2);
       autoPenalty = Math.max(0, workedHours - 10);
     }
@@ -770,7 +793,7 @@ function calcDay(day) {
 
   return {
     worked, lunch, startVariance, early, late,
-    straight, regularOt, penaltyOt, nightHours,
+    straight, holidayWork, isActiveHoliday, regularOt, penaltyOt, nightHours,
     autoOt, autoPenalty, autoNight, segments,
     endDelta: (e != null && se != null) ? e - se : null
   };
@@ -814,8 +837,20 @@ function isPayday(date) {
   return parseDate(date).getDay() === 5 && mod(dateDiff(date, a.start) - 20, 14) === 0;
 }
 
+const UNPAID_OR_NON_ABSENCE_CHARGES = new Set([
+  'lwop', 'lwop-sick', 'lwop-maternity', 'lwop-personal', 'lwop-proffered',
+  'union-lwop', 'military-lwop', 'iod-owcp', 'awol', 'none', 'unassigned',
+  'holiday' // Code 28 Holiday-AL Exchange banks AL credit on a worked holiday; it is not absence hours
+]);
+
+function isPaidAbsenceCharge(charge) {
+  return Boolean(charge) && !UNPAID_OR_NON_ABSENCE_CHARGES.has(charge);
+}
+
 /**
- * Computes Postal Week (Saturday through Friday) 40-hour OT & 56-hour Penalty OT thresholds.
+ * Computes Postal Week (Saturday through Friday) 40-hour OT & 56-hour Penalty OT thresholds,
+ * incorporating paid Holiday Leave (Code 58) & paid leave toward the 40-hour paid week threshold (ELM 434.131)
+ * without inflating physical 56-hour Penalty OT work hours or double-counting worked holidays.
  */
 function calcPostalWeekSummary(date) {
   const pp = payPeriodFor(date);
@@ -824,6 +859,11 @@ function calcPostalWeekSummary(date) {
   let dailyOtSum = 0;
   let dailyPotSum = 0;
   let leaveHours = 0;
+  let paidLeaveHours = 0;
+  let holidayLeaveOffHours = 0;
+  let holidayPayWorkedHours = 0;
+  let holidayAlExchangeHours = 0;
+  let paidCreditLeaveFor40 = 0;
   let recordedDays = 0;
 
   const exStart = state.settings.penaltyExclusionStart || '';
@@ -832,30 +872,62 @@ function calcPostalWeekSummary(date) {
   for (let i = 0; i < 7; i++) {
     const iso = isoDate(addDays(parseDate(pp.weekStart), i));
     const day = state.days[iso];
+    let dayWorkedStraight = 0;
+    let hasWorked = false;
     if (day && day.beginTour && day.endTour) {
       const c = calcDay(day);
       if (c.worked != null) {
+        hasWorked = true;
         recordedDays++;
         workedHours += c.worked / 60;
-        dailyStraightSum += Number(c.straight || 0);
+        dayWorkedStraight = Number(c.straight || 0);
+        dailyStraightSum += dayWorkedStraight;
         dailyOtSum += Number(c.regularOt || 0);
         dailyPotSum += Number(c.penaltyOt || 0);
       }
     }
+
     const dayLeaves = state.leaves.filter(l => l.date === iso && Number(l.hours || 0) > 0);
-    for (const l of dayLeaves) leaveHours += Number(l.hours || 0);
+    let dayPaidLeave = 0;
+    for (const l of dayLeaves) {
+      const ch = leaveCharge(l);
+      const hrs = Number(l.hours || 0);
+      if (ch === 'holiday') continue; // Handled via holiday AL exchange below; not absence leave
+      leaveHours += hrs;
+      if (isPaidAbsenceCharge(ch)) dayPaidLeave += hrs;
+    }
+    paidLeaveHours += dayPaidLeave;
+
+    const hCalc = calcHolidayForDate(iso);
+    let dayUnworkedHolLeave = 0;
+    if (hCalc?.isActive) {
+      if (hCalc.exchange) {
+        holidayAlExchangeHours += hCalc.alCreditHours;
+      } else if (hasWorked) {
+        holidayPayWorkedHours += hCalc.holidayLeaveHours;
+      } else {
+        dayUnworkedHolLeave = hCalc.holidayLeaveHours;
+        holidayLeaveOffHours += dayUnworkedHolLeave;
+      }
+    }
+
+    // Paid absence + unworked Holiday Leave (Code 58) fills up to 8.00h straight credit for that day toward the 40h paid week
+    const straightRoom = Math.max(0, 8 - dayWorkedStraight);
+    paidCreditLeaveFor40 += Math.min(straightRoom, dayPaidLeave + dayUnworkedHolLeave);
   }
 
   // Weekly 40h / 56h thresholds:
-  // Straight time in a postal week caps at 40.00h; total worked > 56.00h crosses weekly Penalty OT
+  // Postal OT crosses 40.00 paid hours (ELM 434.131); Penalty OT crosses 56.00 physical worked hours
   const excludedWeek = Boolean(exStart && exEnd && pp.weekStart <= exEnd && pp.weekEnd >= exStart);
-  const weeklyOver40 = Math.max(0, workedHours - 40);
+  const paidWeekHours = workedHours + paidCreditLeaveFor40;
+  const weeklyOver40 = Math.min(workedHours, Math.max(0, paidWeekHours - 40));
   const weeklyOver56 = excludedWeek ? 0 : Math.max(0, workedHours - 56);
 
   const effectivePot = Math.max(dailyPotSum, weeklyOver56);
   const totalPremium = Math.max(dailyOtSum + dailyPotSum, weeklyOver40);
   const effectiveOt = Math.max(0, totalPremium - effectivePot);
   const effectiveStraight = Math.max(0, workedHours - effectiveOt - effectivePot);
+  const totalPaidStraightCredit = effectiveStraight + paidCreditLeaveFor40;
 
   return {
     pp,
@@ -863,13 +935,21 @@ function calcPostalWeekSummary(date) {
     weekEnd: pp.weekEnd,
     workedHours,
     leaveHours,
+    paidLeaveHours,
+    holidayLeaveOffHours,
+    holidayPayWorkedHours,
+    holidayAlExchangeHours,
+    paidCreditLeaveFor40,
+    paidWeekHours,
+    totalPaidStraightCredit,
     recordedDays,
     effectiveStraight,
     effectiveOt,
     effectivePot,
-    remainingTo40: Math.max(0, 40 - workedHours),
+    remainingTo40: Math.max(0, 40 - paidWeekHours),
     remainingTo56: Math.max(0, 56 - workedHours),
-    over40: workedHours > 40.001,
+    over40: weeklyOver40 > 0.001 || (dailyOtSum + dailyPotSum) > 0.001,
+    over40WeeklyPaid: paidWeekHours > 40.001,
     over56: workedHours > 56.001 && !excludedWeek,
     excludedWeek
   };
@@ -895,6 +975,7 @@ const chargeLabels = {
   'military': 'Military Leave',
   'military-lwop': 'LWOP — Military',
   'holiday': 'Holiday — AL Leave Exchange',
+  'holiday-leave': 'Holiday Leave (Paid Off)',
   'cop': 'COP — USPS',
   'court-duty': 'Court Duty',
   'hq-admin': 'HQ Authorized Administrative',
@@ -943,6 +1024,8 @@ function resolveUspsLeaveCode({ charge = 'annual', reason = 'vacation', protecti
         : { card: '56', sub: '',   clock: '05600', code: '56 (05600)',    label: 'Sick' };
     case 'holiday':
       return { card: '28', sub: '', clock: '02800', code: '28 (02800)', label: 'Holiday – AL Leave Exchange' };
+    case 'holiday-leave':
+      return { card: '58', sub: '', clock: '05800', code: '58 (05800)', label: 'Holiday Leave' };
     case 'lwop':
       if (isPartialDay) {
         return isFmla
@@ -1162,6 +1245,25 @@ function completedLeavePeriods(asOf = todayIso()) {
   return Math.max(0, Math.min(26, Math.floor((dateDiff(capped, start) + 1) / 14)));
 }
 
+function computeHolidayAlCredits(asOf = todayIso()) {
+  const byObserved = new Map();
+  for (const h of state.holidays) {
+    if (h.exchange && h.observed && h.observed <= asOf && Number(h.credit || 0) > 0) {
+      byObserved.set(h.observed, Number(h.credit || 0));
+    }
+  }
+  for (const l of state.leaves) {
+    if (leaveCharge(l) === 'holiday' && l.date && l.date <= asOf && Number(l.hours || 0) > 0) {
+      if (!byObserved.has(l.date)) {
+        byObserved.set(l.date, Number(l.hours || 0));
+      }
+    }
+  }
+  let sum = 0;
+  for (const v of byObserved.values()) sum += v;
+  return sum;
+}
+
 function computeLeaveSummary(asOf = todayIso()) {
   const periods = completedLeavePeriods(asOf);
   const alEarned = periods * Number(state.settings.alRate || 0) + (periods >= 26 ? Number(state.settings.alBonus || 0) : 0);
@@ -1173,7 +1275,7 @@ function computeLeaveSummary(asOf = todayIso()) {
   const alUsed = Number(state.settings.baselineAlUsed || 0) + appAlUsed;
   const slUsed = Number(state.settings.baselineSlUsed || 0) + appSlUsed;
   const fmlaUsed = state.leaves.filter(l => l.date <= asOf && String(leaveProtection(l)).startsWith('fmla')).reduce((s, l) => s + Number(l.hours || 0), 0);
-  const holidayCredits = state.holidays.filter(h => h.exchange && h.observed <= asOf).reduce((s, h) => s + Number(h.credit || 0), 0);
+  const holidayCredits = computeHolidayAlCredits(asOf);
   const alEarnedBalance = Number(state.settings.openingAl || 0) + alEarned - alUsed + holidayCredits;
   const alAdvancedRemaining = Math.max(0, Number(state.settings.advancedAl || 0) - alEarned);
   const alAvailable = alEarnedBalance + alAdvancedRemaining;
@@ -1191,7 +1293,7 @@ function latestProjectionDate() {
   return d;
 }
 
-/* Federal / USPS Holidays */
+/* Federal / USPS Holidays & Schedule-Aware Designated Holiday Engine (ELM 434.411) */
 function nthWeekday(year, month, weekday, n) {
   const first = new Date(year, month, 1, 12);
   const day = 1 + mod(weekday - first.getDay(), 7) + (n - 1) * 7;
@@ -1209,6 +1311,40 @@ function observedForMonFri(d) {
   return d;
 }
 
+/**
+ * Computes the employee's Designated Holiday date (YYYY-MM-DD) for an actual federal holiday
+ * using their configured weekly schedule (USPS ELM 434.411):
+ * - Falls on a scheduled workday -> actual date (no shift).
+ * - Falls on Sunday (when Sunday is N/S) -> following Monday if Monday is a scheduled workday;
+ *   otherwise first scheduled workday preceding Sunday (e.g. Saturday when Sun/Mon are N/S).
+ * - Falls on any other N/S day -> first scheduled workday preceding the actual holiday.
+ */
+function designatedDateForHoliday(actualIso) {
+  const d = parseDate(actualIso);
+  if (state?.settings?.holidayPolicy?.scheduleAwareDesignated === false) {
+    return isoDate(observedForMonFri(d));
+  }
+  let hasWorkday = false;
+  for (let i = 0; i < 7; i++) {
+    if (!weeklyScheduleForDay(i).isNonScheduled) { hasWorkday = true; break; }
+  }
+  if (!hasWorkday) return isoDate(observedForMonFri(d));
+
+  const dow = d.getDay();
+  if (!weeklyScheduleForDay(dow).isNonScheduled) return actualIso;
+
+  if (dow === 0 && !weeklyScheduleForDay(1).isNonScheduled) {
+    return addDaysIso(actualIso, 1);
+  }
+  for (let back = 1; back <= 6; back++) {
+    const cand = addDays(d, -back);
+    if (!weeklyScheduleForDay(cand.getDay()).isNonScheduled) {
+      return isoDate(cand);
+    }
+  }
+  return isoDate(observedForMonFri(d));
+}
+
 function uspsHolidays(year) {
   const raw = [
     ["New Year's Day", new Date(year, 0, 1, 12)],
@@ -1223,23 +1359,226 @@ function uspsHolidays(year) {
     ['Thanksgiving Day', nthWeekday(year, 10, 4, 4)],
     ['Christmas Day', new Date(year, 11, 25, 12)]
   ];
-  return raw.map(([name, d]) => ({
-    name,
-    actual: isoDate(d),
-    observed: isoDate(observedForMonFri(d)),
-    builtIn: true
-  }));
+  return raw.map(([name, d]) => {
+    const actual = isoDate(d);
+    return {
+      name,
+      actual,
+      observed: designatedDateForHoliday(actual),
+      standardObserved: isoDate(observedForMonFri(d)),
+      builtIn: true
+    };
+  });
+}
+
+function effectiveHolidaysAroundYear(year) {
+  const customByActual = new Map();
+  for (const h of (state.holidays || [])) {
+    if (h.actual) customByActual.set(h.actual, h);
+  }
+  const merged = [];
+  const seenActual = new Set();
+  for (let yr = year - 1; yr <= year + 1; yr++) {
+    for (const b of uspsHolidays(yr)) {
+      seenActual.add(b.actual);
+      const c = customByActual.get(b.actual);
+      if (c) {
+        merged.push({ ...b, ...c, custom: true, customId: c.id });
+      } else {
+        merged.push(b);
+      }
+    }
+  }
+  for (const c of (state.holidays || [])) {
+    if (c.actual && !seenActual.has(c.actual)) {
+      merged.push({ ...c, builtIn: false, custom: true, customId: c.id });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Classifies how `date` relates to USPS federal / custom holidays:
+ * - isActive: `date` is the employee's active Holiday or Designated Holiday (`h.observed === date`)
+ * - isShiftedActualOnly: `date` is the actual federal date (`h.actual === date`), but the employee's
+ *   Designated Holiday shifted to `h.observed` (`h.observed !== date`).
+ */
+function holidayContextForDate(date) {
+  if (!date) return null;
+  const y = parseDate(date).getFullYear();
+  const list = effectiveHolidaysAroundYear(y);
+  const active = list.find(h => h.observed === date);
+  if (active) {
+    return {
+      holiday: active,
+      isActive: true,
+      isDesignatedShift: active.actual !== active.observed,
+      isShiftedActualOnly: false
+    };
+  }
+  const shiftedActual = list.find(h => h.actual === date && h.observed !== date);
+  if (shiftedActual) {
+    return {
+      holiday: shiftedActual,
+      isActive: false,
+      isDesignatedShift: true,
+      isShiftedActualOnly: true
+    };
+  }
+  return null;
 }
 
 function holidayForDate(date) {
-  const y = parseDate(date).getFullYear();
-  const custom = state.holidays.find(h => h.actual === date || h.observed === date);
-  if (custom) return custom;
-  for (let yr = y - 1; yr <= y + 1; yr++) {
-    const found = uspsHolidays(yr).find(h => h.actual === date || h.observed === date);
-    if (found) return found;
+  const ctx = holidayContextForDate(date);
+  return ctx ? ctx.holiday : null;
+}
+
+function defaultPaidHolidayHoursForDate(date, holiday = null) {
+  if (holiday && holiday.holidayLeaveHours != null && holiday.holidayLeaveHours !== '' && isFinite(Number(holiday.holidayLeaveHours))) {
+    return Math.max(0, Number(holiday.holidayLeaveHours));
   }
-  return null;
+  const policy = state.settings?.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
+  const mode = policy.holidayLeaveMode || 'auto';
+  const career = state.settings?.profile?.careerStatus || 'Career';
+  const eligible = mode === 'always' ? true : mode === 'off' ? false : career !== 'Noncareer';
+  if (!eligible) return 0;
+  return Math.max(0, Number(policy.defaultHolidayHours ?? 8));
+}
+
+/**
+ * Computes full Holiday / Designated Holiday hour & compensation state for `date`:
+ * - Holiday Leave (Code 58): auto-registered paid hours when Off (or Holiday Pay when Worked without AL exchange)
+ * - Holiday Work (Code 57): straight-time hours worked up to 8.00h on active holiday/designated holiday
+ * - Holiday AL Exchange (Code 28 / 106): +8.00h (or custom credit) added to Annual Leave instead of Code 58 pay
+ */
+function calcHolidayForDate(date) {
+  const ctx = holidayContextForDate(date);
+  if (!ctx) return null;
+  const h = ctx.holiday;
+  const day = state.days?.[date];
+  const hasCompletePunches = Boolean(day && day.beginTour && day.endTour);
+  const hasAnyPunch = Boolean(day && (day.beginTour || day.outLunch || day.inLunch || day.endTour));
+  const dayCalc = hasCompletePunches ? calcDay(day) : null;
+  const punchedWorkedHours = dayCalc && dayCalc.worked != null ? dayCalc.worked / 60 : 0;
+
+  if (ctx.isShiftedActualOnly) {
+    return {
+      date,
+      holiday: h,
+      isActive: false,
+      isDesignatedShift: true,
+      isShiftedActualOnly: true,
+      hasPunches: hasAnyPunch,
+      worked: hasCompletePunches && punchedWorkedHours > 0,
+      hasWorkedPunches: hasCompletePunches && punchedWorkedHours > 0,
+      workedHours: punchedWorkedHours,
+      holidayWorkHours: 0,
+      basePaidHours: 0,
+      holidayLeaveHours: 0,
+      totalHolidayLeaveCode58: 0,
+      explicitHolLeaveHours: 0,
+      exchange: false,
+      alCreditHours: 0,
+      exchangeCode: '',
+      exchangeLeaveId: '',
+      exchangeLeaveGroupId: ''
+    };
+  }
+
+  const explicitHolLeaveEntries = (state.leaves || []).filter(l => l.date === date && leaveCharge(l) === 'holiday-leave' && Number(l.hours || 0) > 0);
+  const explicitHolLeaveHours = explicitHolLeaveEntries.reduce((s, l) => s + Number(l.hours || 0), 0);
+  const exchangeLeave = (state.leaves || []).find(l => l.date === date && leaveCharge(l) === 'holiday' && Number(l.hours || 0) > 0);
+  const fullUnpaidBlock = (state.leaves || []).some(l =>
+    l.date === date &&
+    (leaveCharge(l) === 'lwop' || leaveCharge(l) === 'awol') &&
+    Number(l.hours || 0) >= 7.99
+  );
+
+  const basePaidHours = explicitHolLeaveHours > 0
+    ? explicitHolLeaveHours
+    : (fullUnpaidBlock && h.holidayLeaveHours == null ? 0 : defaultPaidHolidayHoursForDate(date, h));
+
+  const isExchange = Boolean(h.exchange) || Boolean(exchangeLeave);
+  const isWorked = (hasCompletePunches && punchedWorkedHours > 0) || Boolean(h.worked) || isExchange;
+  const policy = state.settings?.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
+  const rawCredit = h.exchange && Number(h.credit) > 0
+    ? Number(h.credit)
+    : (exchangeLeave ? Number(exchangeLeave.hours) : (Number(h.credit) > 0 ? Number(h.credit) : (basePaidHours || 8)));
+  const alCreditHours = isExchange ? Math.max(0, rawCredit) : 0;
+
+  // If explicit `holiday-leave` entry exists in state.leaves, avoid double-counting in auto `holidayLeaveHours`
+  const autoHolidayLeaveHours = isExchange ? 0 : (explicitHolLeaveHours > 0 ? 0 : basePaidHours);
+  const totalHolidayLeaveCode58 = isExchange ? 0 : basePaidHours;
+  const holidayWorkHours = hasCompletePunches ? Math.min(8, punchedWorkedHours) : 0;
+  const exchangeCode = String(h.code || exchangeLeave?.code?.split(' ')[0] || policy.defaultExchangeCode || '28').trim();
+
+  return {
+    date,
+    holiday: h,
+    isActive: true,
+    isDesignatedShift: ctx.isDesignatedShift,
+    isShiftedActualOnly: false,
+    hasPunches: hasAnyPunch,
+    worked: isWorked,
+    hasWorkedPunches: hasCompletePunches && punchedWorkedHours > 0,
+    workedHours: punchedWorkedHours,
+    holidayWorkHours,
+    basePaidHours,
+    holidayLeaveHours: autoHolidayLeaveHours,
+    totalHolidayLeaveCode58,
+    explicitHolLeaveHours,
+    exchange: isExchange,
+    alCreditHours,
+    exchangeCode,
+    exchangeLeaveId: exchangeLeave?.id || '',
+    exchangeLeaveGroupId: exchangeLeave?.groupId || exchangeLeave?.id || ''
+  };
+}
+
+/**
+ * Creates or updates the custom `state.holidays` entry for `date` (matching by `observed` or `actual`).
+ */
+function upsertHolidayRecordForDate(date, patch = {}) {
+  const ctx = holidayContextForDate(date);
+  const base = ctx?.holiday;
+  const actual = patch.actual || base?.actual || date;
+  const observed = patch.observed || base?.observed || date;
+  const name = patch.name || base?.name || 'Designated Holiday';
+  const policy = state.settings?.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
+
+  let existing = state.holidays.find(x =>
+    (base?.customId && x.id === base.customId) ||
+    x.actual === actual ||
+    x.observed === observed
+  );
+
+  if (!existing) {
+    existing = {
+      id: uid(),
+      actual,
+      observed,
+      name,
+      worked: false,
+      exchange: false,
+      credit: Number(policy.defaultHolidayHours ?? 8) || 8,
+      holidayLeaveHours: null,
+      code: policy.defaultExchangeCode || '28',
+      assignmentStatus: 'not-reviewed',
+      volunteeredAt: '',
+      schedulePostedAt: '',
+      notifiedAt: '',
+      assignmentNotes: ''
+    };
+    state.holidays.push(existing);
+  }
+
+  Object.assign(existing, patch);
+  if (existing.exchange && (!existing.credit || Number(existing.credit) <= 0)) {
+    existing.credit = Number(policy.defaultHolidayHours ?? 8) || 8;
+  }
+  if (existing.holidayLeaveHours === '') existing.holidayLeaveHours = null;
+  else if (existing.holidayLeaveHours != null) existing.holidayLeaveHours = Math.max(0, Number(existing.holidayLeaveHours));
+  return existing;
 }
 
 /* Profile & EIN Privacy Helpers */

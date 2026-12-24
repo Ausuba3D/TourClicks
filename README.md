@@ -63,10 +63,11 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 - **Official PS Form 1260 (*March 1993 Nontransactor Card*):** Launch directly from **Today** or any **Calendar** day cell. Pre-populates rings (`BT`, `OL`, `IL`, `ET`, plus optional `MV` moves), `DES/ACT`, `Pay Loc.`, and `Route`, renders a live visual card preview, and exports an authentic **2-page vector AcroForm interactive fillable PDF** (including the official Reverse Time Conversion Table) without altering saved daily records.
 - **Audited PS Form 3971 (*Request for or Notification of Absence*):** Live-previewed 2-page PDF generator with split `From/Thru Date` & `Hour` columns, scheduled-lunch-aware partial/full-day leave math, manual per-day hour overrides, regular `N/S Day` auto-fill, optional EIN masking, and official USPS Leave Types & Timecard/Timeclock codes (`55`, `56`, `56-07/08`, `59/60`, `84`, `28`, `71`, `67`, `86`, etc.).
 
-### 4. Leave Balances, FMLA Cases & Postal Calendar
-- **ePayroll Accrual Projections:** Tracks carried-over, earned, advanced, and projected Annual Leave (`AL`) and Sick Leave (`SL`) across 26/27-period postal leave years, including Code `106`/`28` holiday-to-AL exchanges.
+### 4. Leave Balances, Holidays, FMLA Cases & Postal Calendar
+- **Schedule-Aware USPS Holidays & Designated Holidays (`ELM 434.411`):** Automatically shifts Designated Holidays based on your weekly `N/S` days, registers Paid Holiday Leave (**Code `58`**) toward your `40h` paid postal week (`ELM 434.131`) without deducting `AL`/`SL`, tracks Holiday-Worked Pay (**Code `57`**), and supports 1-tap **Holiday-to-Annual-Leave Exchange (`Code 28 / 106`)** with instant **PS Form 3971** generation from the **Today** holiday banner.
+- **ePayroll Accrual Projections:** Tracks carried-over, earned, advanced, and projected Annual Leave (`AL`) and Sick Leave (`SL`) across 26/27-period postal leave years, automatically incorporating banked `Code 28`/`106` holiday-to-AL exchange credits.
 - **FMLA Case & Renewal Alerts:** Monitors case expiration windows, reference numbers, and cumulative FMLA hours per case.
-- **Postal Pay-Period Calendar:** Alternating 14-day pay-period shading, `PP` start Saturdays, biweekly paydays (`PAY`), federal/designated holidays (`H`), `NS` days, and dot indicators.
+- **Postal Pay-Period Calendar:** Alternating 14-day pay-period shading, `PP` start Saturdays, biweekly paydays (`PAY`), official & designated holidays (`H` / `DH` / `NS·H`), `NS` days, and dot indicators.
 
 ### 5. Timeline Documentation, Reports & On-Device LiteBlue OCR
 - **Timestamped Workplace Timeline:** Record work notes, instructions received, equipment issues, and safety observations with live `HH:MM` ↔ hundredths sync and locally compressed photo attachments.

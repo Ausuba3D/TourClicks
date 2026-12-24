@@ -177,6 +177,8 @@ function labelFor3971Charge(charge) {
     case 'court-duty': return 'Court Duty (Code 61)';
     case 'hq-admin': return 'HQ Authorized Admin (79)';
     case 'act-of-nature': return 'Act of Nature (Code 78)';
+    case 'holiday': return 'Holiday / AL Lv Exch (28)';
+    case 'holiday-leave': return 'Holiday Leave (Code 58)';
     case 'blood-donor': return 'Blood Donor (Code 69)';
     case 'voting': return 'Voting Leave (Code 85)';
     case 'donated': return 'Donated Leave (45/46)';
@@ -771,34 +773,53 @@ function generateReportPdfBytes({ from, to, privacyMode }) {
   currentOps.push(`BT /F1 8.8 Tf 1 0 0 1 ${MARGIN + 10} ${y - 35} Tm (${pdfSafeText(`Installation: ${facility}`)}) Tj ET`);
   y -= 62;
 
-  const days = Object.values(state.days)
-    .filter(d => d.date >= from && d.date <= to && (d.beginTour || d.endTour))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const leaves = state.leaves.filter(l => l.date >= from && l.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-  const entries = state.entries.filter(e => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-
+  const reportRows = [];
+  const activeHolidaySummaries = [];
   let totalWorkedMin = 0, totalLateMin = 0, totalOt = 0, totalPot = 0, totalNight = 0;
+  let totalHolCode58 = 0, totalHolAlExch = 0;
   const weekKeys = new Set();
-  for (const d of days) {
-    const c = calcDay(d);
-    totalWorkedMin += c.worked || 0;
-    totalLateMin += c.late || 0;
-    totalOt += Number(c.regularOt || 0);
-    totalPot += Number(c.penaltyOt || 0);
-    totalNight += Number(c.nightHours || 0);
-    weekKeys.add(payPeriodFor(d.date).weekStart);
+
+  for (let dt = parseDate(from); dt <= parseDate(to); dt = addDays(dt, 1)) {
+    const iso = isoDate(dt);
+    const d = state.days[iso];
+    const hasPunches = Boolean(d && (d.beginTour || d.endTour));
+    const hCalc = calcHolidayForDate(iso);
+    const isActiveHol = Boolean(hCalc?.isActive && (hCalc.totalHolidayLeaveCode58 > 0 || hCalc.exchange || hCalc.worked));
+    if (!hasPunches && !isActiveHol) continue;
+
+    const c = hasPunches ? calcDay(d) : { worked: null, startVariance: null, regularOt: 0, penaltyOt: 0, nightHours: 0, late: 0 };
+    if (hasPunches) {
+      totalWorkedMin += c.worked || 0;
+      totalLateMin += c.late || 0;
+      totalOt += Number(c.regularOt || 0);
+      totalPot += Number(c.penaltyOt || 0);
+      totalNight += Number(c.nightHours || 0);
+    }
+    if (hCalc?.isActive) {
+      totalHolCode58 += Number(hCalc.totalHolidayLeaveCode58 || 0);
+      totalHolAlExch += Number(hCalc.alCreditHours || 0);
+      activeHolidaySummaries.push(hCalc);
+    }
+    weekKeys.add(payPeriodFor(iso).weekStart);
+    reportRows.push({ date: iso, day: d || { date: iso }, calc: c, hasPunches, hCalc: hCalc?.isActive ? hCalc : null });
   }
+
+  const leaves = state.leaves.filter(l => l.date >= from && l.date <= to && leaveCharge(l) !== 'holiday').sort((a, b) => a.date.localeCompare(b.date));
+  const entries = state.entries.filter(e => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   for (const l of leaves) weekKeys.add(payPeriodFor(l.date).weekStart);
   const totalLeaveHours = leaves.reduce((s, l) => s + Number(l.hours || 0), 0);
 
   drawSectionHeading('RANGE SUMMARY');
+  const holKpiVal = totalHolAlExch > 0 && totalHolCode58 === 0
+    ? `+${totalHolAlExch.toFixed(2)}h AL`
+    : `${totalHolCode58.toFixed(2)} h`;
   const kpis = [
     ['Worked Hours', `${(totalWorkedMin / 60).toFixed(2)} h`],
     ['Daily OT', `${totalOt.toFixed(2)} h`],
     ['Penalty OT', `${totalPot.toFixed(2)} h`],
     ['Night Diff', `${totalNight.toFixed(2)} h`],
-    ['Leave Hours', `${totalLeaveHours.toFixed(2)} h`],
-    ['Late Total', `${Math.round(totalLateMin)} min`]
+    ['Holiday (58/28)', holKpiVal],
+    ['Leave Hours', `${totalLeaveHours.toFixed(2)} h`]
   ];
   const boxW = (PAGE_W - MARGIN * 2 - 25) / 6;
   for (let i = 0; i < kpis.length; i++) {
@@ -818,51 +839,74 @@ function generateReportPdfBytes({ from, to, privacyMode }) {
     for (const wkStart of sortedWeeks) {
       ensureSpace(16);
       const wk = calcPostalWeekSummary(wkStart);
-      const line = `PP${pad(wk.pp.pp)}-WK${wk.pp.week} (${wk.weekStart} to ${wk.weekEnd}):  Worked ${wk.workedHours.toFixed(2)}h  |  Straight ${wk.effectiveStraight.toFixed(2)}h  |  Eff. OT ${wk.effectiveOt.toFixed(2)}h  |  Eff. POT ${wk.effectivePot.toFixed(2)}h  |  Leave ${wk.leaveHours.toFixed(2)}h`;
+      const holPart = wk.holidayLeaveOffHours > 0 ? `  |  Hol(58) ${wk.holidayLeaveOffHours.toFixed(2)}h` : '';
+      const exchPart = wk.holidayAlExchangeHours > 0 ? `  |  AL-Exch +${wk.holidayAlExchangeHours.toFixed(2)}h` : '';
+      const line = `PP${pad(wk.pp.pp)}-WK${wk.pp.week} (${wk.weekStart} to ${wk.weekEnd}):  Work ${wk.workedHours.toFixed(2)}h  |  PaidStr ${wk.totalPaidStraightCredit.toFixed(2)}h  |  OT ${wk.effectiveOt.toFixed(2)}h  |  POT ${wk.effectivePot.toFixed(2)}h${holPart}${exchPart}  |  Leave ${wk.leaveHours.toFixed(2)}h`;
       currentOps.push('0.12 0.16 0.23 rg');
-      currentOps.push(`BT /F3 8.0 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (${pdfSafeText(line)}) Tj ET`);
+      currentOps.push(`BT /F3 7.7 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (${pdfSafeText(line)}) Tj ET`);
       y -= 13;
     }
     y -= 4;
   }
 
-  drawSectionHeading(`DAILY TIMECARD RECORDS (${days.length})`);
-  if (!days.length) {
+  drawSectionHeading(`DAILY TIMECARD & HOLIDAY RECORDS (${reportRows.length})`);
+  if (!reportRows.length) {
     currentOps.push('0.40 0.45 0.52 rg');
-    currentOps.push(`BT /F1 9 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (No recorded punches in this date range.) Tj ET`);
+    currentOps.push(`BT /F1 9 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (No recorded punches or holidays in this date range.) Tj ET`);
     y -= 16;
   } else {
     ensureSpace(20);
     currentOps.push('0.91 0.94 0.97 rg');
     currentOps.push(`${MARGIN} ${y - 4} ${PAGE_W - MARGIN * 2} 15 re f`);
     currentOps.push('0.15 0.20 0.28 rg');
-    const hdr = 'DATE        PP-WK      BT     OL     IL     ET     WORKED     VAR     OT    POT   NIGHT';
+    const hdr = 'DATE        PP-WK      BT     OL     IL     ET     WORK/HOL    VAR     OT    POT   NIGHT';
     currentOps.push(`BT /F3 8.0 Tf 1 0 0 1 ${MARGIN + 5} ${y} Tm (${hdr}) Tj ET`);
     y -= 15;
 
-    days.forEach((d, idx) => {
+    reportRows.forEach((r, idx) => {
       ensureSpace(15);
       if (idx % 2 === 1) {
         currentOps.push('0.97 0.98 0.99 rg');
         currentOps.push(`${MARGIN} ${y - 3} ${PAGE_W - MARGIN * 2} 13 re f`);
       }
-      const c = calcDay(d);
-      const pp = payPeriodFor(d.date);
+      const d = r.day, c = r.calc;
+      const pp = payPeriodFor(r.date);
       const bt = (d.beginTour ? formatUspsFromClock(d.beginTour) : '--').padEnd(6);
       const ol = (d.outLunch ? formatUspsFromClock(d.outLunch) : '--').padEnd(6);
       const il = (d.inLunch ? formatUspsFromClock(d.inLunch) : '--').padEnd(6);
       const et = (d.endTour ? formatUspsFromClock(d.endTour) : '--').padEnd(6);
-      const wk = (c.worked == null ? '--' : `${(c.worked / 60).toFixed(2)}h`).padEnd(10);
-      const vr = (c.startVariance == null ? '--' : Math.abs(c.startVariance) < 0.5 ? '0m' : `${c.startVariance > 0 ? '+' : ''}${Math.round(c.startVariance)}m`).padEnd(7);
+      const wkLabel = r.hasPunches
+        ? `${(c.worked / 60).toFixed(2)}h${r.hCalc ? '*' : ''}`
+        : (r.hCalc ? `H58 ${r.hCalc.totalHolidayLeaveCode58.toFixed(1)}h` : '--');
+      const wk = wkLabel.padEnd(10);
+      const vr = (!r.hasPunches || c.startVariance == null ? '--' : Math.abs(c.startVariance) < 0.5 ? '0m' : `${c.startVariance > 0 ? '+' : ''}${Math.round(c.startVariance)}m`).padEnd(7);
       const ot = Number(c.regularOt || 0).toFixed(2).padEnd(5);
       const pot = Number(c.penaltyOt || 0).toFixed(2).padEnd(5);
       const ngt = Number(c.nightHours || 0).toFixed(2);
-      const rowStr = `${d.date}  ${`PP${pad(pp.pp)}-W${pp.week}`.padEnd(9)}  ${bt} ${ol} ${il} ${et} ${wk} ${vr} ${ot} ${pot} ${ngt}`;
+      const rowStr = `${r.date}  ${`PP${pad(pp.pp)}-W${pp.week}`.padEnd(9)}  ${bt} ${ol} ${il} ${et} ${wk} ${vr} ${ot} ${pot} ${ngt}`;
       currentOps.push('0.08 0.11 0.18 rg');
       currentOps.push(`BT /F3 8.0 Tf 1 0 0 1 ${MARGIN + 5} ${y} Tm (${pdfSafeText(rowStr)}) Tj ET`);
       y -= 13;
     });
     y -= 6;
+  }
+
+  if (activeHolidaySummaries.length) {
+    drawSectionHeading(`HOLIDAY & DESIGNATED HOLIDAY COMPENSATION (${activeHolidaySummaries.length})`);
+    for (const hc of activeHolidaySummaries) {
+      ensureSpace(15);
+      const desigTxt = hc.isDesignatedShift ? `Designated (Actual ${hc.holiday.actual})` : 'Official Holiday';
+      const compTxt = hc.exchange
+        ? `Worked (Code 57: ${hc.holidayWorkHours.toFixed(2)}h)  |  +${hc.alCreditHours.toFixed(2)} h Credited to Annual Leave (Code ${hc.exchangeCode})`
+        : hc.hasWorkedPunches
+          ? `Worked (Code 57: ${hc.holidayWorkHours.toFixed(2)}h)  |  ${hc.totalHolidayLeaveCode58.toFixed(2)} h Holiday Leave Pay (Code 58)`
+          : `Day Off  |  ${hc.totalHolidayLeaveCode58.toFixed(2)} h Paid Holiday Leave (Code 58)`;
+      const line = `${hc.date}  |  ${hc.holiday.name} [${desigTxt}]  |  ${compTxt}`;
+      currentOps.push('0.10 0.14 0.20 rg');
+      currentOps.push(`BT /F1 8.4 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (${pdfSafeText(line.slice(0, 114))}) Tj ET`);
+      y -= 13;
+    }
+    y -= 4;
   }
 
   if (leaves.length) {

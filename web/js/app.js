@@ -118,13 +118,14 @@ function renderPostalWeekTracker(date) {
   const host = document.getElementById('weekTrackerCard');
   if (!host) return;
   const wk = calcPostalWeekSummary(date);
-  // Scale bar smoothly up to max(60, workedHours)
-  const cap = Math.max(60, wk.workedHours);
+  const totalBarHours = Math.max(wk.workedHours, wk.paidWeekHours);
+  const cap = Math.max(60, totalBarHours);
   const regPct = Math.min(100, (wk.effectiveStraight / cap) * 100);
-  const otPct = Math.min(100 - regPct, (wk.effectiveOt / cap) * 100);
-  const potPct = Math.min(100 - regPct - otPct, (wk.effectivePot / cap) * 100);
+  const holPct = Math.min(100 - regPct, (wk.paidCreditLeaveFor40 / cap) * 100);
+  const otPct = Math.min(100 - regPct - holPct, (wk.effectiveOt / cap) * 100);
+  const potPct = Math.min(100 - regPct - holPct - otPct, (wk.effectivePot / cap) * 100);
 
-  const status40 = wk.over40
+  const status40 = wk.effectiveOt > 0.001
     ? `<span class="week-pill ot-hit">+${wk.effectiveOt.toFixed(2)}h Weekly/Daily OT</span>`
     : `<span><b>${wk.remainingTo40.toFixed(2)}h</b> to 40h OT</span>`;
   const status56 = wk.excludedWeek
@@ -133,18 +134,29 @@ function renderPostalWeekTracker(date) {
       ? `<span class="week-pill pot-hit">+${wk.effectivePot.toFixed(2)}h Penalty OT</span>`
       : `<span><b>${wk.remainingTo56.toFixed(2)}h</b> to 56h POT</span>`;
 
+  const extras = [];
+  if (wk.holidayLeaveOffHours > 0) extras.push(`${wk.holidayLeaveOffHours.toFixed(2)}h Holiday (58)`);
+  if (wk.holidayPayWorkedHours > 0) extras.push(`+${wk.holidayPayWorkedHours.toFixed(2)}h Hol Pay (58)`);
+  if (wk.holidayAlExchangeHours > 0) extras.push(`+${wk.holidayAlExchangeHours.toFixed(2)}h AL Exch`);
+  if (wk.leaveHours > 0) extras.push(`${wk.leaveHours.toFixed(2)}h leave`);
+
+  const straightLabel = wk.paidCreditLeaveFor40 > 0.001
+    ? `<span>Paid straight: <b>${wk.totalPaidStraightCredit.toFixed(2)}h</b> (${wk.effectiveStraight.toFixed(2)}h work)</span>`
+    : `<span>Straight: <b>${wk.effectiveStraight.toFixed(2)}h</b></span>`;
+
   host.innerHTML = `
     <div class="week-tracker-head">
       <div class="week-tracker-title">Postal Week (Sat ${wk.weekStart} – Fri ${wk.weekEnd})</div>
-      <div class="week-tracker-nums">${wk.workedHours.toFixed(2)}h worked${wk.leaveHours > 0 ? ` · ${wk.leaveHours.toFixed(2)}h leave` : ''}</div>
+      <div class="week-tracker-nums">${wk.workedHours.toFixed(2)}h worked${extras.length ? ` · ${extras.join(' · ')}` : ''}</div>
     </div>
-    <div class="week-bar-track" title="Straight ${wk.effectiveStraight.toFixed(2)}h | OT ${wk.effectiveOt.toFixed(2)}h | POT ${wk.effectivePot.toFixed(2)}h">
+    <div class="week-bar-track" title="Worked Straight ${wk.effectiveStraight.toFixed(2)}h | Paid Holiday/Leave Credit ${wk.paidCreditLeaveFor40.toFixed(2)}h | OT ${wk.effectiveOt.toFixed(2)}h | POT ${wk.effectivePot.toFixed(2)}h">
       <div class="week-bar-seg reg" style="width:${regPct.toFixed(2)}%"></div>
+      <div class="week-bar-seg hol" style="width:${holPct.toFixed(2)}%"></div>
       <div class="week-bar-seg ot" style="width:${otPct.toFixed(2)}%"></div>
       <div class="week-bar-seg pot" style="width:${potPct.toFixed(2)}%"></div>
     </div>
     <div class="week-bar-markers">
-      <span>Straight: <b>${wk.effectiveStraight.toFixed(2)}h</b></span>
+      ${straightLabel}
       ${status40}
       ${status56}
     </div>
@@ -194,7 +206,8 @@ function liveDaySegments(day, date) {
 function premiumMinutesForRibbon(day, date, workedMinutes) {
   if (workedMinutes <= 0) return { regular: 0, ot: 0, pot: 0 };
   const hours = workedMinutes / 60;
-  const isOff = day.status === 'off';
+  const isActiveHoliday = Boolean(holidayContextForDate(date)?.isActive);
+  const isOff = day.status === 'off' && !isActiveHoliday;
   const exStart = state.settings.penaltyExclusionStart || '';
   const exEnd = state.settings.penaltyExclusionEnd || '';
   const excluded = Boolean(exStart && exEnd && date >= exStart && date <= exEnd);
@@ -244,19 +257,38 @@ function renderChronologicalGlance() {
   if (!el) return;
   const date = activeDate();
   const day = getDay(date);
-  const leaveRecords = state.leaves.filter(l => l.date === date && Number(l.hours || 0) > 0);
-  const totalLeave = leaveRecords.reduce((s, l) => s + Number(l.hours || 0), 0);
+  const hCalc = calcHolidayForDate(date);
+  // Exclude Code 28 Holiday-AL Exchange from absence leave so worked holidays never double-count to 16.00h
+  const leaveRecords = state.leaves.filter(l => l.date === date && Number(l.hours || 0) > 0 && leaveCharge(l) !== 'holiday');
+  const absenceLeave = leaveRecords.reduce((s, l) => s + Number(l.hours || 0), 0);
+  const unworkedHolLeave = (hCalc?.isActive && !day.beginTour && !hCalc.hasWorkedPunches) ? hCalc.holidayLeaveHours : 0;
+  const totalLeave = absenceLeave + unworkedHolLeave;
+
   const leaveMetricEl = document.getElementById('totalLeaveMetricValue');
-  if (leaveMetricEl) leaveMetricEl.textContent = `${totalLeave.toFixed(2)} h`;
+  const leaveLabelEl = document.querySelector('#totalLeaveMetric > span');
+  if (leaveLabelEl) {
+    leaveLabelEl.textContent = unworkedHolLeave > 0 ? 'Holiday / leave' : (hCalc?.isActive && hCalc.exchange ? 'AL exchange' : 'Total leave');
+  }
+  if (leaveMetricEl) {
+    leaveMetricEl.textContent = (hCalc?.isActive && hCalc.exchange && totalLeave === 0)
+      ? `+${hCalc.alCreditHours.toFixed(2)} h`
+      : `${totalLeave.toFixed(2)} h`;
+  }
   const leaveSubEl = document.getElementById('totalLeaveMetricSub');
   if (leaveSubEl) {
-    const lp = formatDurationParts(totalLeave * 60);
-    leaveSubEl.textContent = totalLeave > 0 ? `${lp.hrMin} (${lp.totalMin}m)` : '0 hr 00 min';
+    if (unworkedHolLeave > 0 && absenceLeave === 0) {
+      leaveSubEl.textContent = `Paid Holiday (Code 58)`;
+    } else if (hCalc?.isActive && hCalc.exchange && totalLeave === 0) {
+      leaveSubEl.textContent = `Banked to AL (Code ${hCalc.exchangeCode})`;
+    } else {
+      const lp = formatDurationParts(totalLeave * 60);
+      leaveSubEl.textContent = totalLeave > 0 ? `${lp.hrMin} (${lp.totalMin}m)` : '0 hr 00 min';
+    }
   }
 
   const scheduleStart = minutesOf(day.schedStart);
   const bt = minutesOf(day.beginTour);
-  const anchor = scheduleStart ?? bt ?? 0;
+  const anchor = scheduleStart ?? bt ?? 480;
   const live = liveDaySegments(day, date);
   const prem = premiumMinutesForRibbon(day, date, live.workedMinutes);
   const workSegments = allocateWorkRibbon(live.work, prem);
@@ -271,6 +303,14 @@ function renderChronologicalGlance() {
     if (b != null) timedLeaves.push({ kind: 'leave', start: a, end: b, leave: l });
   }
 
+  // Visualize unworked Paid Holiday Leave (Code 58) on the ribbon across the scheduled tour span
+  const holidaySegments = [];
+  if (unworkedHolLeave > 0) {
+    const hStart = scheduleStart ?? 480;
+    const hEnd = hStart + Math.round(unworkedHolLeave * 60);
+    holidaySegments.push({ kind: 'holiday', start: hStart, end: hEnd });
+  }
+
   let conflictMinutes = 0;
   for (const l of timedLeaves) {
     let inter = 0;
@@ -281,7 +321,7 @@ function renderChronologicalGlance() {
 
   const items = [...workSegments];
   if (live.lunch) items.push({ kind: 'lunch', start: live.lunch[0], end: live.lunch[1] });
-  items.push(...timedLeaves);
+  items.push(...timedLeaves, ...holidaySegments);
 
   const rawSe = minutesOf(day.schedEnd);
   const se = scheduleStart != null && rawSe != null ? canonicalAfter(rawSe, scheduleStart) : null;
@@ -331,15 +371,23 @@ function renderChronologicalGlance() {
   const lunchMinutes = live.lunch ? live.lunch[1] - live.lunch[0] : 0;
   const accounted = Math.max(0, live.workedMinutes / 60 + totalLeave - conflictMinutes / 60);
   const legend = [];
-  if (prem.regular > 0) legend.push(['regular', 'Regular', prem.regular / 60]);
-  if (totalLeave > 0) legend.push(['leave', 'Leave', totalLeave]);
+  if (prem.regular > 0) legend.push(['regular', hCalc?.isActive ? 'Holiday Work (57)' : 'Regular', prem.regular / 60]);
+  if (unworkedHolLeave > 0) legend.push(['holiday', 'Holiday Leave (58)', unworkedHolLeave]);
+  if (absenceLeave > 0) legend.push(['leave', 'Leave', absenceLeave]);
   if (lunchMinutes > 0) legend.push(['lunch', 'Lunch', lunchMinutes / 60]);
   if (prem.ot > 0) legend.push(['ot', 'OT', prem.ot / 60]);
   if (prem.pot > 0) legend.push(['pot', 'Penalty OT', prem.pot / 60]);
 
   const timedLeaveHours = timedLeaves.reduce((s, x) => s + (x.end - x.start) / 60, 0);
-  const untimedLeave = Math.max(0, totalLeave - timedLeaveHours);
-  let note = 'Chronological tour view (amber marker = 6h from BT).';
+  const untimedLeave = Math.max(0, absenceLeave - timedLeaveHours);
+  let note = unworkedHolLeave > 0
+    ? `Paid Holiday Leave (Code 58 · ${unworkedHolLeave.toFixed(2)}h) registered automatically — counts toward 40h paid week with 0.00h deducted from AL/SL.`
+    : 'Chronological tour view (amber marker = 6h from BT).';
+  if (hCalc?.isActive && live.workedMinutes > 0) {
+    note += hCalc.exchange
+      ? ` +${hCalc.alCreditHours.toFixed(2)}h credited to Annual Leave (Code ${hCalc.exchangeCode} Exchange).`
+      : ` +${hCalc.totalHolidayLeaveCode58.toFixed(2)}h Holiday Leave Pay (Code 58) alongside worked hours.`;
+  }
   if (untimedLeave > 0.01) note += ` ${untimedLeave.toFixed(2)}h untimed leave included in total.`;
   if (conflictMinutes > 0.5) note += ` Review ${Math.round(conflictMinutes)}m where timed leave overlaps work punches.`;
 
@@ -364,6 +412,121 @@ function renderChronologicalGlance() {
   `;
 }
 
+function renderTodayHolidayBanner(date, day, c) {
+  const banner = document.getElementById('todayHolidayBanner');
+  if (!banner) return;
+  const hCalc = calcHolidayForDate(date);
+  if (!hCalc) {
+    banner.className = 'holiday-banner hidden no-print';
+    banner.innerHTML = '';
+    return;
+  }
+
+  const h = hCalc.holiday;
+  if (hCalc.isShiftedActualOnly) {
+    banner.className = 'holiday-banner shifted-only no-print';
+    banner.innerHTML = `
+      <div class="holiday-banner-head">
+        <div>
+          <div class="holiday-banner-title">
+            <span class="tag">${escHtml(h.name)} · Actual Federal Date</span>
+          </div>
+          <div class="holiday-banner-sub">Your Designated Holiday shifted to <b>${escHtml(h.observed)}</b> (ELM 434.411). Paid Holiday Leave / AL Exchange applies on ${escHtml(h.observed)}; working today follows Nonscheduled (N/S) day overtime rules.</div>
+        </div>
+        <button type="button" class="btn small secondary" data-hol-jump="${escHtml(h.observed)}">Open ${escHtml(h.observed)}</button>
+      </div>
+    `;
+    return;
+  }
+
+  const kindTag = hCalc.isDesignatedShift
+    ? `Designated Holiday · Actual ${h.actual}`
+    : 'Official USPS Holiday';
+  const workingOrWorked = Boolean(day.beginTour || day.endTour || hCalc.worked);
+
+  if (!workingOrWorked) {
+    const curVal = h.holidayLeaveHours != null ? String(h.holidayLeaveHours) : 'auto';
+    const autoHrs = defaultPaidHolidayHoursForDate(date, { ...h, holidayLeaveHours: null });
+    banner.className = 'holiday-banner no-print';
+    banner.innerHTML = `
+      <div class="holiday-banner-head">
+        <div>
+          <div class="holiday-banner-title">
+            <span>${escHtml(h.name)}</span>
+            <span class="tag holiday">${escHtml(kindTag)}</span>
+          </div>
+          <div class="holiday-banner-sub">
+            <b>Day Off:</b> <b>${hCalc.totalHolidayLeaveCode58.toFixed(2)} h</b> Paid Holiday Leave (<b>Code 58</b>) registered — counts toward 40h paid week with 0.00 h deducted from AL/SL. Stamp BT below (or mark worked) if you work this holiday.
+          </div>
+        </div>
+      </div>
+      <div class="holiday-comp-row">
+        <label class="smalltext" for="todayHolOffHours" style="font-weight:700">Code 58 hours:</label>
+        <select id="todayHolOffHours" class="holiday-hours-select" data-hol-off-hours="${escHtml(date)}">
+          <option value="auto" ${curVal === 'auto' ? 'selected' : ''}>Auto (${autoHrs.toFixed(2)} h)</option>
+          <option value="8" ${curVal === '8' ? 'selected' : ''}>8.00 h (Full-Time)</option>
+          <option value="6" ${curVal === '6' ? 'selected' : ''}>6.00 h (Medium Office / PTR)</option>
+          <option value="4" ${curVal === '4' ? 'selected' : ''}>4.00 h (Small Office / PTR)</option>
+          <option value="0" ${curVal === '0' ? 'selected' : ''}>0.00 h (Unpaid / Ineligible)</option>
+        </select>
+        <button type="button" class="btn small secondary" data-hol-elect-al="${escHtml(date)}">Working? Elect AL Credit (+8.00h)</button>
+        <button type="button" class="btn small outline" data-hol-edit-record="${escHtml(date)}">Holiday details</button>
+      </div>
+    `;
+    return;
+  }
+
+  const workedTxt = c.worked != null ? ` · ${(c.worked / 60).toFixed(2)}h worked` : '';
+  const payHrs = (hCalc.basePaidHours || 8).toFixed(2);
+  const alHrs = (hCalc.exchange ? hCalc.alCreditHours : (hCalc.basePaidHours || 8)).toFixed(2);
+  banner.className = `holiday-banner no-print${hCalc.exchange ? ' is-exchange' : ''}`;
+  banner.innerHTML = `
+    <div class="holiday-banner-head">
+      <div>
+        <div class="holiday-banner-title">
+          <span>${escHtml(h.name)}</span>
+          <span class="tag holiday">${escHtml(kindTag)} · Worked (Code 57${escHtml(workedTxt)})</span>
+        </div>
+        <div class="holiday-banner-sub">
+          ${hCalc.exchange
+            ? `<b>AL Leave Exchange Active (Code ${escHtml(hCalc.exchangeCode)}):</b> First 8.00h worked pays straight Holiday Work (Code 57) + <b>+${alHrs} h credited to your Annual Leave balance</b> instead of 8h Holiday Leave Pay.`
+            : `<b>Standard Holiday Pay Active:</b> First 8.00h worked pays straight Holiday Work (Code 57) + <b>${payHrs} h Holiday Leave Pay (Code 58)</b> (0.00 h added to AL).`}
+        </div>
+      </div>
+    </div>
+    <div class="holiday-comp-row">
+      <div class="holiday-comp-switch" role="group" aria-label="Holiday compensation choice">
+        <button type="button" class="holiday-comp-btn ${!hCalc.exchange ? 'active' : ''}" data-hol-set-pay="${escHtml(date)}">8h Holiday Pay (Code 58)</button>
+        <button type="button" class="holiday-comp-btn al-credit ${hCalc.exchange ? 'active' : ''}" data-hol-elect-al="${escHtml(date)}">Credit +${alHrs}h to AL (Code ${escHtml(hCalc.exchangeCode || '28')})</button>
+      </div>
+      <button type="button" class="btn small ${hCalc.exchange ? '' : 'secondary'}" data-hol-open-3971="${escHtml(date)}">PS Form 3971 (Code 28)</button>
+      <button type="button" class="btn small outline" data-hol-edit-record="${escHtml(date)}">Assignment &amp; details</button>
+    </div>
+  `;
+}
+
+function openHolidayRecordFormForDate(date) {
+  const hCalc = calcHolidayForDate(date);
+  const h = hCalc?.holiday;
+  switchView('leave');
+  if (h) {
+    document.getElementById('holidayActual').value = h.actual || date;
+    document.getElementById('holidayObserved').value = h.observed || date;
+    document.getElementById('holidayName').value = h.name || '';
+    document.getElementById('holidayWorked').value = (hCalc?.worked || h.worked) ? 'yes' : 'no';
+    document.getElementById('holidayExchange').value = hCalc?.exchange ? 'yes' : 'no';
+    document.getElementById('holidayCredit').value = hCalc?.alCreditHours || h.credit || 8;
+    const paidEl = document.getElementById('holidayPaidOffHours');
+    if (paidEl) paidEl.value = h.holidayLeaveHours != null ? h.holidayLeaveHours : '';
+    document.getElementById('holidayCode').value = hCalc?.exchangeCode || h.code || (state.settings?.holidayPolicy?.defaultExchangeCode || '28');
+    document.getElementById('holidayAssignmentStatus').value = h.assignmentStatus || 'not-reviewed';
+    document.getElementById('holidayVolunteeredAt').value = h.volunteeredAt || '';
+    document.getElementById('holidaySchedulePostedAt').value = h.schedulePostedAt || '';
+    document.getElementById('holidayNotifiedAt').value = h.notifiedAt || '';
+    document.getElementById('holidayAssignmentNotes').value = h.assignmentNotes || '';
+  }
+  document.getElementById('holidayActual')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function renderToday() {
   const date = activeDate();
   const day = getDay(date);
@@ -488,6 +651,7 @@ function renderToday() {
     el.classList.toggle('read-only', !day.premiumOverride);
   }
 
+  renderTodayHolidayBanner(date, day, c);
   renderPostalWeekTracker(date);
   renderChronologicalGlance();
   renderTimers();
@@ -716,18 +880,24 @@ function renderCalculators() {
 function renderUpcomingHolidays() {
   const list = document.getElementById('upcomingHolidayList');
   if (!list) return;
+  const sub = document.getElementById('upcomingHolidaysSub');
+  if (sub) {
+    sub.textContent = state.settings?.holidayPolicy?.scheduleAwareDesignated === false
+      ? 'Standard Mon–Fri observed dates'
+      : `Designated for your schedule (N/S: ${regularNsDaysLabel()})`;
+  }
   const today = todayIso();
   const yr = parseDate(today).getFullYear();
-  const all = [...uspsHolidays(yr), ...uspsHolidays(yr + 1)]
+  const all = effectiveHolidaysAroundYear(yr)
     .filter(h => h.observed >= today || h.actual >= today)
-    .slice(0, 4)
-    .map(h => {
-      const custom = state.holidays.find(x => x.actual === h.actual);
-      return custom ? { ...h, observed: custom.observed, name: custom.name, custom: true } : h;
-    });
+    .sort((a, b) => a.observed.localeCompare(b.observed))
+    .slice(0, 4);
   list.innerHTML = all.map(h => {
-    const d = parseDate(h.actual);
+    const d = parseDate(h.observed);
     const days = Math.max(0, dateDiff(h.observed, today));
+    const dateLine = h.actual === h.observed
+      ? `Holiday ${h.actual}`
+      : `Designated ${h.observed} · Actual ${h.actual}`;
     return `
       <div class="holiday-upcoming">
         <div class="holiday-date-badge">
@@ -736,7 +906,7 @@ function renderUpcomingHolidays() {
         </div>
         <div>
           <div style="font-weight:800;font-size:13.5px">${escHtml(h.name)}</div>
-          <div class="smalltext muted">Actual ${h.actual} · Observed ${h.observed}</div>
+          <div class="smalltext muted">${escHtml(dateLine)}</div>
         </div>
         <div class="holiday-countdown tabular">${days === 0 ? 'Today' : `${days}d`}</div>
       </div>
@@ -756,7 +926,8 @@ function renderCalendar() {
     const d = addDays(start, i), iso = isoDate(d);
     const day = state.days[iso], calc = day ? calcDay(day) : null;
     const leaves = state.leaves.filter(x => x.date === iso);
-    const holiday = holidayForDate(iso);
+    const hCtx = holidayContextForDate(iso);
+    const holiday = hCtx?.holiday || null;
     const entries = state.entries.filter(e => e.date === iso);
     const cases = state.fmlaCases.filter(c => c.expiry === iso || (c.expiry && isoDate(addDays(parseDate(c.expiry), -Number(c.reminder || 30))) === iso));
     const pp = payPeriodFor(iso);
@@ -768,9 +939,9 @@ function renderCalendar() {
     const dots = [];
     if (day?.beginTour) dots.push('work');
     if (calc?.late > 0.5) dots.push('late');
-    if (leaves.some(l => Number(l.hours || 0) > 0)) dots.push('leave');
+    if (leaves.some(l => Number(l.hours || 0) > 0 && leaveCharge(l) !== 'holiday')) dots.push('leave');
     if (leaves.some(l => String(leaveProtection(l) || '').startsWith('fmla')) || cases.length) dots.push('fmla');
-    if (holiday) dots.push('holiday');
+    if (hCtx) dots.push('holiday');
     if (entries.length) dots.push('note');
 
     const cls = [
@@ -778,10 +949,14 @@ function renderCalendar() {
       d.getMonth() !== m ? 'other' : '',
       iso === todayIso() ? 'today' : '',
       pp.pp % 2 === 1 ? 'pp-gold' : '',
-      holiday ? 'holiday-day' : '',
+      hCtx?.isActive ? 'holiday-day' : '',
       payday ? 'payday' : '',
       unavailable ? 'unavailable' : ''
     ].filter(Boolean).join(' ');
+
+    const holMark = hCtx
+      ? (hCtx.isActive ? `<span class="holiday-mark" title="${escHtml(holiday.name)}">${hCtx.isDesignatedShift ? 'DH' : 'H'}</span>` : '<span class="calendar-ns" title="Actual holiday (shifted to Designated Holiday)">NS·H</span>')
+      : (sched.isNonScheduled ? '<span class="calendar-ns">NS</span>' : '');
 
     grid.insertAdjacentHTML('beforeend', `
       <button type="button" class="${cls}" data-date="${iso}">
@@ -789,7 +964,7 @@ function renderCalendar() {
         <div class="pp tabular">PP${pad(pp.pp)}-W${pp.week}</div>
         ${ppStart ? `<span class="pp-start">PP${pad(pp.pp)}</span>` : ''}
         ${payday ? '<span class="payday-mark">PAY</span>' : ''}
-        ${holiday ? '<span class="holiday-mark">H</span>' : (sched.isNonScheduled ? '<span class="calendar-ns">NS</span>' : '')}
+        ${holMark}
         <div class="dots">${[...new Set(dots)].map(x => `<span class="dot ${x}"></span>`).join('')}</div>
       </button>
     `);
@@ -802,7 +977,8 @@ function openDayDialog(date) {
   const day = state.days[date];
   const leaves = state.leaves.filter(x => x.date === date);
   const entries = state.entries.filter(e => e.date === date);
-  const holiday = holidayForDate(date);
+  const hCalc = calcHolidayForDate(date);
+  const holiday = hCalc?.holiday || null;
   const pp = payPeriodFor(date);
 
   document.getElementById('dialogTitle').textContent = `${date} · PP${pad(pp.pp)}-WK${pp.week}`;
@@ -821,11 +997,22 @@ function openDayDialog(date) {
       <p class="smalltext" style="margin:10px 0"><b>Worked:</b> ${fmtMinutes(c.worked)} · <b>OT:</b> ${fmtHours(c.regularOt)} · <b>POT:</b> ${fmtHours(c.penaltyOt)} · <b>Night:</b> ${fmtHours(c.nightHours)}</p>
     `;
   } else {
-    body += `<p class="smalltext muted">No clock rings recorded yet for ${date}.</p>`;
+    body += `<p class="smalltext muted">No clock rings recorded for ${date}.</p>`;
   }
 
   if (isPayday(date)) body += `<p><span class="tag">Pay day</span></p>`;
-  if (holiday) body += `<p><span class="tag holiday">Holiday</span> ${escHtml(holiday.name)} (${holiday.actual === date ? 'actual' : 'observed'})</p>`;
+  if (hCalc) {
+    if (hCalc.isShiftedActualOnly) {
+      body += `<div class="callout info" style="margin:8px 0"><b>${escHtml(holiday.name)}</b> (Actual holiday on N/S day) — Designated Holiday shifted to <b>${escHtml(holiday.observed)}</b>.</div>`;
+    } else {
+      const compTxt = hCalc.exchange
+        ? `Worked (Code 57) + <b>+${hCalc.alCreditHours.toFixed(2)} h credited to Annual Leave (Code ${escHtml(hCalc.exchangeCode)})</b>`
+        : hCalc.worked
+          ? `Worked (Code 57) + <b>${hCalc.totalHolidayLeaveCode58.toFixed(2)} h Holiday Leave Pay (Code 58)</b>`
+          : `Day Off — <b>${hCalc.totalHolidayLeaveCode58.toFixed(2)} h Paid Holiday Leave (Code 58)</b>`;
+      body += `<div class="callout info" style="margin:8px 0"><span class="tag holiday">${hCalc.isDesignatedShift ? 'Designated Holiday' : 'Holiday'}</span> <b>${escHtml(holiday.name)}</b><div class="smalltext" style="margin-top:4px">${compTxt}</div></div>`;
+    }
+  }
   if (leaves.length) {
     body += leaves.map(l => `
       <div class="callout info" style="margin:8px 0">
@@ -1265,27 +1452,51 @@ function buildLeavePreview() {
   }
 
   let rows = '';
+  const chargeNow = document.getElementById('leaveCharge')?.value || 'annual';
+  const isHolExchangeReq = chargeNow === 'holiday';
+  const isHolLeaveReq = chargeNow === 'holiday-leave';
   for (let d = parseDate(start); d <= parseDate(end); d = addDays(d, 1)) {
     const date = isoDate(d);
     const scheduled = scheduledHoursForDate(date);
     const schedInfo = effectiveScheduleForDate(date);
+    const hCtx = holidayContextForDate(date);
+    const allowOnHoliday = Boolean(hCtx?.isActive) && (isHolExchangeReq || isHolLeaveReq);
     const day = state.days[date];
     const worked = day ? calcDay(day).worked : null;
-    const remaining = worked == null ? Math.min(daily, scheduled) : Math.max(0, scheduled - worked / 60);
-    const off = scheduled <= 0;
-    const baseHours = timed ? timedCalc.finalHours : (off ? 0 : (hasManual ? Math.max(0, Number(manualRaw)) : remaining));
-    const overlapMin = timed ? leaveWorkOverlapMinutes(date, from, thru) : 0;
+    const remaining = worked == null ? Math.min(daily, scheduled || 8) : Math.max(0, scheduled - worked / 60);
+    const off = scheduled <= 0 && !allowOnHoliday;
+    let baseHours;
+    if (timed) {
+      baseHours = timedCalc.finalHours;
+    } else if (off) {
+      baseHours = 0;
+    } else if (hasManual) {
+      baseHours = Math.max(0, Number(manualRaw));
+    } else if (isHolExchangeReq) {
+      // Code 28 Holiday-AL Exchange applies on a worked holiday (up to 8.00h), so do not subtract worked hours
+      baseHours = Math.min(daily > 0 ? daily : 8, 8);
+    } else if (isHolLeaveReq) {
+      baseHours = daily > 0 ? daily : (scheduled || 8);
+    } else {
+      baseHours = remaining;
+    }
+    const overlapMin = (timed && !isHolExchangeReq) ? leaveWorkOverlapMinutes(date, from, thru) : 0;
     const lunchTag = off
       ? ''
       : timed
         ? (timedCalc.deductedLunchMinutes > 0 ? ` · −${Math.round(timedCalc.deductedLunchMinutes)}m lunch` : ' · 0m lunch deducted')
         : ` · ${Number(schedInfo.lunchMinutes || 0)}m lunch excluded`;
+    const statusPillHtml = off
+      ? '<span class="status-pill status-off">Nonscheduled (0 h)</span>'
+      : isHolExchangeReq
+        ? `<span class="status-pill status-work">Holiday AL Exchange (Code 28)${hCtx?.isActive ? ` · ${escHtml(hCtx.holiday.name)}` : ''}</span>`
+        : `<span class="status-pill status-work">Scheduled ${(scheduled || 8).toFixed(2)}h${escHtml(lunchTag)}</span>`;
 
     rows += `
       <tr data-date="${date}" data-off="${off ? '1' : '0'}" data-from="${timed ? escHtml(from) : ''}" data-thru="${timed ? escHtml(thru) : ''}">
         <td class="tabular">${date}<br><span class="smalltext muted">${d.toLocaleDateString(undefined, { weekday: 'long' })}</span></td>
         <td>
-          ${off ? '<span class="status-pill status-off">Nonscheduled (0 h)</span>' : `<span class="status-pill status-work">Scheduled ${scheduled.toFixed(2)}h${escHtml(lunchTag)}</span>`}
+          ${statusPillHtml}
           ${timed ? `<div class="smalltext tabular" style="margin-top:4px">${formatClockShort(from)} – ${formatClockShort(thru)} (${formatUspsFromClock(from)}–${formatUspsFromClock(thru)})</div>` : ''}
           ${overlapMin > 0.5 ? `<div class="smalltext" style="color:var(--warn-text);margin-top:3px">Review: ${Math.round(overlapMin)}m overlaps work punches</div>` : ''}
         </td>
@@ -1369,6 +1580,18 @@ function saveLeaveRequest() {
   }
 
   state.leaves.push(...records);
+  if (charge === 'holiday') {
+    for (const r of records) {
+      if (Number(r.hours || 0) > 0) {
+        upsertHolidayRecordForDate(r.date, {
+          worked: true,
+          exchange: true,
+          credit: Number(r.hours),
+          code: state.settings?.holidayPolicy?.defaultExchangeCode || '28'
+        });
+      }
+    }
+  }
   document.getElementById('leaveNote').value = '';
   document.getElementById('leavePreview').innerHTML = '';
   for (const id of ['leaveFromClock', 'leaveFromUsps', 'leaveThruClock', 'leaveThruUsps', 'leaveManualHours']) {
@@ -1435,7 +1658,7 @@ function leaveTypeToken(l) {
     'lwop-personal': 'LWOP-Personal', 'lwop-proffered': 'LWOP-Proffered',
     'union-lwop': 'Union-LWOP', 'iod-owcp': 'LWOP-OWCP',
     'wounded-warrior': 'Wounded-Warrior', military: 'Military', 'military-lwop': 'Military-LWOP',
-    holiday: 'Holiday-AL-Exch', cop: 'COP', 'court-duty': 'Court-Duty',
+    holiday: 'Holiday-AL-Exch', 'holiday-leave': 'Holiday-Leave-58', cop: 'COP', 'court-duty': 'Court-Duty',
     'blood-donor': 'Blood-Donor', 'act-of-nature': 'Act-of-Nature',
     'hq-admin': 'HQ-Admin', voting: 'Voting-Leave', donated: 'Donated-Leave',
     relocation: 'Relocation', 'civil-defense': 'Civil-Defense', 'civil-disorder': 'Civil-Disorder',
@@ -1856,6 +2079,83 @@ async function export1260Pdf(mode = 'download') {
   }
 }
 
+function setHolidayExchangeForDate(date, electAl, customCredit = null) {
+  const hCalc = calcHolidayForDate(date);
+  const policy = state.settings?.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
+  const credit = customCredit != null
+    ? Math.max(0, Number(customCredit))
+    : (hCalc?.alCreditHours > 0 ? hCalc.alCreditHours : (Number(policy.defaultHolidayHours ?? 8) || 8));
+
+  if (electAl) {
+    upsertHolidayRecordForDate(date, {
+      worked: true,
+      exchange: true,
+      credit,
+      code: hCalc?.exchangeCode || policy.defaultExchangeCode || '28'
+    });
+  } else {
+    upsertHolidayRecordForDate(date, {
+      exchange: false
+    });
+    // Remove any linked Code 28 AL-exchange leave entries on this date so AL balance reflects Holiday Pay (Code 58)
+    state.leaves = state.leaves.filter(l => !(l.date === date && leaveCharge(l) === 'holiday'));
+  }
+  queueSave();
+  renderToday();
+  renderLeave();
+  renderCalendar();
+}
+
+function setHolidayOffHoursForDate(date, hoursVal) {
+  const parsed = hoursVal === '' || hoursVal == null ? null : Math.max(0, Math.min(24, Number(hoursVal)));
+  upsertHolidayRecordForDate(date, { holidayLeaveHours: parsed });
+  queueSave();
+  renderToday();
+  renderLeave();
+  renderCalendar();
+}
+
+async function openOrCreateHolidayExchange3971(date) {
+  const hCalc = calcHolidayForDate(date);
+  const h = hCalc?.holiday || holidayForDate(date);
+  const credit = (hCalc?.alCreditHours > 0 ? hCalc.alCreditHours : (hCalc?.basePaidHours || 8)) || 8;
+  upsertHolidayRecordForDate(date, {
+    worked: true,
+    exchange: true,
+    credit,
+    code: hCalc?.exchangeCode || state.settings?.holidayPolicy?.defaultExchangeCode || '28'
+  });
+
+  let exchLeave = state.leaves.find(l => l.date === date && leaveCharge(l) === 'holiday' && Number(l.hours || 0) > 0);
+  if (!exchLeave) {
+    const groupId = uid();
+    exchLeave = {
+      id: uid(),
+      groupId,
+      date,
+      hours: credit,
+      unavailable: false,
+      reason: 'other',
+      charge: 'holiday',
+      hoursCharge: 'holiday',
+      protection: 'none',
+      caseId: '',
+      code: '28 (02800)',
+      note: `${h?.name || 'Designated Holiday'} — Holiday Work to Annual Leave Exchange`,
+      fromTime: '',
+      thruTime: '',
+      intervalVersion: 0,
+      createdAt: new Date().toISOString()
+    };
+    state.leaves.push(exchLeave);
+  }
+  queueSave();
+  renderToday();
+  renderLeave();
+  renderCalendar();
+  await open3971Preview(exchLeave.groupId || exchLeave.id);
+}
+
 async function export3971Pdf(mode = 'download') {
   const payload = selected3971Payload();
   if (!payload) return;
@@ -1899,6 +2199,11 @@ function renderLeave() {
   document.getElementById('holidayList').innerHTML = state.holidays.length
     ? `<div class="leave-entry-list">${[...state.holidays].sort((a, b) => b.actual.localeCompare(a.actual)).map(h => {
         const status = h.assignmentStatus || 'not-reviewed';
+        const hCalc = calcHolidayForDate(h.observed);
+        const offHoursLabel = h.holidayLeaveHours != null ? `${Number(h.holidayLeaveHours).toFixed(2)} h` : `Auto (${(hCalc?.basePaidHours ?? 8).toFixed(2)} h)`;
+        const compBadge = h.exchange
+          ? `+${Number(h.credit || 8).toFixed(2)} h to AL`
+          : (hCalc?.worked ? `${(hCalc?.totalHolidayLeaveCode58 ?? 8).toFixed(2)} h Hol Pay (58)` : `${(hCalc?.totalHolidayLeaveCode58 ?? 8).toFixed(2)} h Paid Off (58)`);
         return `
           <div class="leave-entry-card">
             <div class="leave-entry-head">
@@ -1906,19 +2211,24 @@ function renderLeave() {
                 <div class="leave-entry-date">${escHtml(h.name)}</div>
                 <div class="smalltext muted tabular">Actual ${h.actual} · Designated ${h.observed}</div>
               </div>
-              ${h.exchange ? `<div class="leave-entry-hours">${Number(h.credit).toFixed(2)} h</div>` : ''}
+              <div class="leave-entry-hours">${escHtml(compBadge)}</div>
             </div>
             <div style="margin-top:6px"><span class="tag holiday">${escHtml(status.replace(/-/g, ' '))}</span></div>
             <div class="leave-entry-grid">
-              <div class="leave-entry-field"><span>Worked</span>${h.worked ? 'Yes' : 'No'}</div>
-              <div class="leave-entry-field"><span>AL Exchange</span>${h.exchange ? `Code ${escHtml(h.code)}` : 'No'}</div>
+              <div class="leave-entry-field"><span>Worked</span>${(h.worked || hCalc?.hasWorkedPunches) ? 'Yes (Code 57)' : 'No (Day Off)'}</div>
+              <div class="leave-entry-field"><span>AL Exchange</span>${h.exchange ? `Yes · Code ${escHtml(h.code || '28')}` : 'No (Code 58 Pay)'}</div>
+              <div class="leave-entry-field"><span>Code 58 Baseline</span>${escHtml(offHoursLabel)}</div>
             </div>
             ${h.assignmentNotes ? `<div class="smalltext muted" style="margin-top:8px">${escHtml(h.assignmentNotes)}</div>` : ''}
-            <div class="leave-entry-actions"><button class="btn small danger" type="button" data-del-holiday="${h.id}">Delete</button></div>
+            <div class="leave-entry-actions">
+              <button class="btn small secondary" type="button" data-open-holiday-date="${escHtml(h.observed)}">Open in Today</button>
+              <button class="btn small outline" type="button" data-3971-holiday="${escHtml(h.observed)}">PS Form 3971 (Code 28)</button>
+              <button class="btn small danger" type="button" data-del-holiday="${h.id}">Delete</button>
+            </div>
           </div>
         `;
       }).join('')}</div>`
-    : '<div class="muted smalltext">No custom holiday records saved.</div>';
+    : '<div class="muted smalltext">No custom holiday records saved. Built-in USPS holidays &amp; schedule-aware designated holidays apply automatically.</div>';
 
   const current = computeLeaveSummary();
   const projectionDate = latestProjectionDate();
@@ -2031,21 +2341,41 @@ function buildReport(scroll = false) {
   renderReportProfile();
   renderComparisonHistory();
 
-  const days = Object.values(state.days)
-    .filter(d => d.date >= from && d.date <= to && (d.beginTour || d.endTour))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const reportRows = [];
   let worked = 0, late = 0, ot = 0, pot = 0, night = 0;
-  for (const d of days) {
-    const c = calcDay(d);
-    worked += c.worked || 0;
-    late += c.late || 0;
-    ot += Number(c.regularOt || 0);
-    pot += Number(c.penaltyOt || 0);
-    night += Number(c.nightHours || 0);
+  let holidayCode58Total = 0, holidayAlExchTotal = 0, workedDaysCount = 0;
+
+  for (let dt = parseDate(from); dt <= parseDate(to); dt = addDays(dt, 1)) {
+    const iso = isoDate(dt);
+    const d = state.days[iso];
+    const hasPunches = Boolean(d && (d.beginTour || d.endTour));
+    const hCalc = calcHolidayForDate(iso);
+    const isActiveHol = Boolean(hCalc?.isActive && (hCalc.totalHolidayLeaveCode58 > 0 || hCalc.exchange || hCalc.worked));
+    if (!hasPunches && !isActiveHol) continue;
+
+    const c = hasPunches ? calcDay(d) : { worked: null, startVariance: null, regularOt: 0, penaltyOt: 0, nightHours: 0, late: 0 };
+    if (hasPunches) {
+      workedDaysCount++;
+      worked += c.worked || 0;
+      late += c.late || 0;
+      ot += Number(c.regularOt || 0);
+      pot += Number(c.penaltyOt || 0);
+      night += Number(c.nightHours || 0);
+    }
+    if (hCalc?.isActive) {
+      holidayCode58Total += Number(hCalc.totalHolidayLeaveCode58 || 0);
+      holidayAlExchTotal += Number(hCalc.alCreditHours || 0);
+    }
+    reportRows.push({ date: iso, day: d || { date: iso }, calc: c, hasPunches, hCalc: hCalc?.isActive ? hCalc : null });
   }
-  const leaves = state.leaves.filter(l => l.date >= from && l.date <= to);
+
+  const leaves = state.leaves.filter(l => l.date >= from && l.date <= to && leaveCharge(l) !== 'holiday');
   const leaveHours = leaves.reduce((sum, l) => sum + Number(l.hours || 0), 0);
   const entries = state.entries.filter(e => e.date >= from && e.date <= to);
+
+  const holMetricSub = holidayAlExchTotal > 0
+    ? `<small class="metric-sub mono">+${holidayAlExchTotal.toFixed(2)}h AL Exch</small>`
+    : (holidayCode58Total > 0 ? '<small class="metric-sub mono">Code 58 paid</small>' : '');
 
   document.getElementById('reportSummary').innerHTML = `
     <div class="metric-grid" style="margin-top:0">
@@ -2053,42 +2383,52 @@ function buildReport(scroll = false) {
       <div class="metric"><span>Overtime</span><strong>${ot.toFixed(2)} h</strong></div>
       <div class="metric"><span>Penalty OT</span><strong>${pot.toFixed(2)} h</strong></div>
       <div class="metric"><span>Night diff</span><strong>${night.toFixed(2)} h</strong></div>
+      <div class="metric"><span>Holiday (58)</span><strong>${holidayCode58Total.toFixed(2)} h</strong>${holMetricSub}</div>
       <div class="metric"><span>Leave hours</span><strong>${leaveHours.toFixed(2)} h</strong></div>
       <div class="metric"><span>Late minutes</span><strong>${Math.round(late)} min</strong></div>
-      <div class="metric"><span>Days recorded</span><strong>${days.length}</strong></div>
-      <div class="metric"><span>Timeline notes</span><strong>${entries.length}</strong></div>
+      <div class="metric"><span>Days / notes</span><strong>${workedDaysCount}d · ${entries.length}n</strong></div>
     </div>
   `;
 
-  const table = days.length
+  const holRowLabel = r => {
+    if (!r.hCalc) return '--';
+    if (r.hCalc.exchange) return `+${r.hCalc.alCreditHours.toFixed(2)}h AL (${escHtml(r.hCalc.exchangeCode)})`;
+    return `${r.hCalc.totalHolidayLeaveCode58.toFixed(2)}h ${r.hasPunches ? 'Pay (58)' : 'Off (58)'}`;
+  };
+
+  const table = reportRows.length
     ? `<div class="table-frame report-table"><table>
-        <tr><th>Date</th><th>PP-WK</th><th>BT</th><th>OL</th><th>IL</th><th>ET</th><th>Worked</th><th>Variance</th><th>OT / POT / Night</th></tr>
-        ${days.map(d => {
-          const c = calcDay(d);
+        <tr><th>Date</th><th>PP-WK</th><th>BT</th><th>OL</th><th>IL</th><th>ET</th><th>Worked</th><th>Holiday (58/28)</th><th>Variance</th><th>OT / POT / Night</th></tr>
+        ${reportRows.map(r => {
+          const d = r.day, c = r.calc;
+          const hBadge = r.hCalc ? ` <span class="tag holiday">${r.hCalc.isDesignatedShift ? 'DH' : 'H'}</span>` : '';
           return `<tr class="tabular">
-            <td>${d.date}</td>
-            <td>PP${pad(payPeriodFor(d.date).pp)}-W${payPeriodFor(d.date).week}</td>
+            <td>${r.date}${hBadge}</td>
+            <td>PP${pad(payPeriodFor(r.date).pp)}-W${payPeriodFor(r.date).week}</td>
             <td>${d.beginTour ? formatUspsFromClock(d.beginTour) : '--'}</td>
             <td>${d.outLunch ? formatUspsFromClock(d.outLunch) : '--'}</td>
             <td>${d.inLunch ? formatUspsFromClock(d.inLunch) : '--'}</td>
             <td>${d.endTour ? formatUspsFromClock(d.endTour) : '--'}</td>
-            <td>${fmtMinutes(c.worked)}</td>
-            <td>${varianceText(c.startVariance)}</td>
+            <td>${r.hasPunches ? fmtMinutes(c.worked) : (r.hCalc ? 'Holiday Off' : '--')}</td>
+            <td>${holRowLabel(r)}</td>
+            <td>${r.hasPunches ? varianceText(c.startVariance) : '--'}</td>
             <td>${Number(c.regularOt || 0).toFixed(2)} / ${Number(c.penaltyOt || 0).toFixed(2)} / ${Number(c.nightHours || 0).toFixed(2)}</td>
           </tr>`;
         }).join('')}
       </table></div>`
-    : '<div class="muted smalltext">No recorded timecard punches in this range.</div>';
+    : '<div class="muted smalltext">No recorded timecard punches or paid holidays in this range.</div>';
 
-  const cards = days.length
-    ? `<div class="report-cards">${days.map(d => {
-        const c = calcDay(d), pp = payPeriodFor(d.date);
+  const cards = reportRows.length
+    ? `<div class="report-cards">${reportRows.map(r => {
+        const d = r.day, c = r.calc, pp = payPeriodFor(r.date);
         const box = (l, k) => `<div class="report-punch"><span>${l}</span><b class="tabular">${d[k] ? formatUspsFromClock(d[k]) : '--'}</b></div>`;
+        const hTag = r.hCalc ? `<span class="tag holiday">${escHtml(r.hCalc.holiday.name)}</span>` : '';
         return `<div class="report-day">
-          <div class="report-day-head"><b class="tabular">${d.date}</b><span class="tag tabular">PP${pad(pp.pp)}-W${pp.week}</span></div>
-          <div class="report-punches">${box('BT', 'beginTour')}${box('OL', 'outLunch')}${box('IL', 'inLunch')}${box('ET', 'endTour')}</div>
+          <div class="report-day-head"><b class="tabular">${r.date}</b><div class="row" style="gap:5px">${hTag}<span class="tag tabular">PP${pad(pp.pp)}-W${pp.week}</span></div></div>
+          ${r.hasPunches ? `<div class="report-punches">${box('BT', 'beginTour')}${box('OL', 'outLunch')}${box('IL', 'inLunch')}${box('ET', 'endTour')}</div>` : ''}
           <div class="report-stats tabular">
-            <div class="report-stat"><span>Worked</span><b>${fmtMinutes(c.worked)}</b></div>
+            <div class="report-stat"><span>Worked</span><b>${r.hasPunches ? fmtMinutes(c.worked) : 'Holiday Off'}</b></div>
+            ${r.hCalc ? `<div class="report-stat"><span>Holiday</span><b>${holRowLabel(r)}</b></div>` : ''}
             <div class="report-stat"><span>OT / POT</span><b>${Number(c.regularOt || 0).toFixed(2)} / ${Number(c.penaltyOt || 0).toFixed(2)}</b></div>
             <div class="report-stat"><span>Night</span><b>${Number(c.nightHours || 0).toFixed(2)}</b></div>
           </div>
@@ -2133,12 +2473,18 @@ function exportCsv() {
   const from = document.getElementById('reportFrom').value;
   const to = document.getElementById('reportTo').value;
   const csvCell = x => '"' + String(x ?? '').replace(/"/g, '""') + '"';
-  const rows = [['Date', 'Pay Period Key', 'Scheduled BT', 'Actual BT Clock', 'Actual BT USPS', 'Out Lunch Clock', 'Out Lunch USPS', 'In Lunch Clock', 'In Lunch USPS', 'Scheduled ET', 'Actual ET Clock', 'Actual ET USPS', 'Worked Minutes', 'Start Variance Min', 'OT Hours', 'Penalty OT Hours', 'Night Hours', 'Leave Summary', 'Notes Count']];
+  const rows = [['Date', 'Pay Period Key', 'Holiday Status', 'Scheduled BT', 'Actual BT Clock', 'Actual BT USPS', 'Out Lunch Clock', 'Out Lunch USPS', 'In Lunch Clock', 'In Lunch USPS', 'Scheduled ET', 'Actual ET Clock', 'Actual ET USPS', 'Worked Minutes', 'Start Variance Min', 'Holiday Leave Pay (58) Hours', 'Holiday Work (57) Hours', 'Holiday AL Exchange (28/106) Hours', 'OT Hours', 'Penalty OT Hours', 'Night Hours', 'Leave Summary', 'Notes Count']];
   for (let d = parseDate(from); d <= parseDate(to); d = addDays(d, 1)) {
     const date = isoDate(d), day = state.days[date] || {}, c = state.days[date] ? calcDay(day) : {};
-    const ls = state.leaves.filter(l => l.date === date).map(l => `${leaveDisplay(l)} ${l.hours}h`).join('; ');
+    const hCalc = calcHolidayForDate(date);
+    const holStatus = !hCalc
+      ? ''
+      : hCalc.isShiftedActualOnly
+        ? `${hCalc.holiday.name} (Actual on N/S -> Designated ${hCalc.holiday.observed})`
+        : `${hCalc.holiday.name} (${hCalc.isDesignatedShift ? 'Designated' : 'Holiday'} · ${hCalc.exchange ? `AL Exch Code ${hCalc.exchangeCode}` : (hCalc.worked ? 'Worked + Code 58' : 'Off Code 58')})`;
+    const ls = state.leaves.filter(l => l.date === date && leaveCharge(l) !== 'holiday').map(l => `${leaveDisplay(l)} ${l.hours}h`).join('; ');
     rows.push([
-      date, payPeriodFor(date).key,
+      date, payPeriodFor(date).key, holStatus,
       day.schedStart ? formatClock(day.schedStart) : '',
       day.beginTour ? formatClock(day.beginTour) : '', day.beginTour ? formatUspsFromClock(day.beginTour) : '',
       day.outLunch ? formatClock(day.outLunch) : '', day.outLunch ? formatUspsFromClock(day.outLunch) : '',
@@ -2147,6 +2493,9 @@ function exportCsv() {
       day.endTour ? formatClock(day.endTour) : '', day.endTour ? formatUspsFromClock(day.endTour) : '',
       c.worked == null ? '' : c.worked.toFixed(2),
       c.startVariance == null ? '' : c.startVariance.toFixed(2),
+      hCalc?.isActive ? Number(hCalc.totalHolidayLeaveCode58 || 0).toFixed(2) : '0.00',
+      hCalc?.isActive ? Number(hCalc.holidayWorkHours || 0).toFixed(2) : '0.00',
+      hCalc?.isActive ? Number(hCalc.alCreditHours || 0).toFixed(2) : '0.00',
       c.regularOt || 0, c.penaltyOt || 0, c.nightHours || 0,
       ls, state.entries.filter(e => e.date === date).length
     ]);
@@ -2264,6 +2613,21 @@ function renderSettings() {
   document.getElementById('setLeaveYearEnd').value = state.settings.leaveYearEnd || '';
   document.getElementById('penaltyExclusionStart').value = state.settings.penaltyExclusionStart || '';
   document.getElementById('penaltyExclusionEnd').value = state.settings.penaltyExclusionEnd || '';
+
+  const hp = state.settings.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
+  const hpModeEl = document.getElementById('setHolidayLeaveMode');
+  if (hpModeEl) hpModeEl.value = hp.holidayLeaveMode || 'auto';
+  const hpHoursEl = document.getElementById('setDefaultHolidayHours');
+  if (hpHoursEl) hpHoursEl.value = Number(hp.defaultHolidayHours ?? 8);
+  const hpCodeEl = document.getElementById('setDefaultExchangeCode');
+  if (hpCodeEl) hpCodeEl.value = hp.defaultExchangeCode || '28';
+  const hpSchedEl = document.getElementById('setScheduleAwareDesignated');
+  if (hpSchedEl) hpSchedEl.checked = hp.scheduleAwareDesignated !== false;
+  const hpSummaryEl = document.getElementById('holidayPolicySummary');
+  if (hpSummaryEl) {
+    const effHrs = defaultPaidHolidayHoursForDate(todayIso());
+    hpSummaryEl.textContent = `${effHrs.toFixed(2)}h Code 58 · ${hp.scheduleAwareDesignated !== false ? 'Schedule-aware' : 'Mon–Fri'} · Exch ${hp.defaultExchangeCode || '28'}`;
+  }
 
   const s3971 = state.settings.ps3971 || {};
   document.getElementById('ps3971PayLocation').value = s3971.payLocation || '';
@@ -2895,34 +3259,73 @@ function bindEvents() {
   });
 
   document.getElementById('holidayActual').addEventListener('change', e => {
-    if (e.target.value) document.getElementById('holidayObserved').value = isoDate(observedForMonFri(parseDate(e.target.value)));
+    const val = e.target.value;
+    if (!val) return;
+    document.getElementById('holidayObserved').value = designatedDateForHoliday(val);
+    const nameEl = document.getElementById('holidayName');
+    if (nameEl && !nameEl.value.trim()) {
+      const yr = parseDate(val).getFullYear();
+      const builtIn = uspsHolidays(yr).find(h => h.actual === val);
+      if (builtIn) nameEl.value = builtIn.name;
+    }
+  });
+  document.getElementById('holidayExchange')?.addEventListener('change', e => {
+    if (e.target.value === 'yes') {
+      document.getElementById('holidayWorked').value = 'yes';
+    }
   });
   document.getElementById('addHoliday').addEventListener('click', () => {
     const actual = document.getElementById('holidayActual').value;
     const observed = document.getElementById('holidayObserved').value;
     const name = document.getElementById('holidayName').value.trim();
     if (!actual || !observed || !name) return showToast('Enter holiday name, actual date, and designated date.', 'warn');
-    state.holidays.push({
-      id: uid(), actual, observed, name,
-      worked: document.getElementById('holidayWorked').value === 'yes',
-      exchange: document.getElementById('holidayExchange').value === 'yes',
+    const exchange = document.getElementById('holidayExchange').value === 'yes';
+    const worked = exchange || document.getElementById('holidayWorked').value === 'yes';
+    const paidOffRaw = document.getElementById('holidayPaidOffHours')?.value;
+    const holidayLeaveHours = paidOffRaw != null && String(paidOffRaw).trim() !== '' ? Math.max(0, Number(paidOffRaw)) : null;
+
+    const existing = state.holidays.find(h => h.actual === actual);
+    const payload = {
+      actual, observed, name,
+      worked,
+      exchange,
       credit: Number(document.getElementById('holidayCredit').value || 0),
-      code: document.getElementById('holidayCode').value.trim(),
+      holidayLeaveHours,
+      code: document.getElementById('holidayCode').value.trim() || (state.settings?.holidayPolicy?.defaultExchangeCode || '28'),
       assignmentStatus: document.getElementById('holidayAssignmentStatus').value,
       volunteeredAt: document.getElementById('holidayVolunteeredAt').value,
       schedulePostedAt: document.getElementById('holidaySchedulePostedAt').value,
       notifiedAt: document.getElementById('holidayNotifiedAt').value,
       assignmentNotes: document.getElementById('holidayAssignmentNotes').value.trim()
-    });
-    for (const id of ['holidayVolunteeredAt', 'holidaySchedulePostedAt', 'holidayNotifiedAt', 'holidayAssignmentNotes']) {
-      document.getElementById(id).value = '';
+    };
+    if (existing) {
+      Object.assign(existing, payload);
+    } else {
+      state.holidays.push({ id: uid(), ...payload });
+    }
+    if (!exchange) {
+      state.leaves = state.leaves.filter(l => !(l.date === observed && leaveCharge(l) === 'holiday'));
+    }
+    for (const id of ['holidayVolunteeredAt', 'holidaySchedulePostedAt', 'holidayNotifiedAt', 'holidayAssignmentNotes', 'holidayPaidOffHours']) {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
     }
     document.getElementById('holidayAssignmentStatus').value = 'not-reviewed';
-    queueSave(); renderLeave(); renderCalendar();
-    showToast('Holiday record saved.', 'good');
+    queueSave(); renderLeave(); renderCalendar(); renderToday();
+    showToast(existing ? 'Holiday record updated.' : 'Holiday record saved.', 'good');
   });
 
   document.getElementById('leave').addEventListener('click', e => {
+    const openHol = e.target.closest('[data-open-holiday-date]');
+    if (openHol) {
+      setActiveDate(openHol.dataset.openHolidayDate, 'today');
+      return;
+    }
+    const gen3971Hol = e.target.closest('[data-3971-holiday]');
+    if (gen3971Hol) {
+      openOrCreateHolidayExchange3971(gen3971Hol.getAttribute('data-3971-holiday'));
+      return;
+    }
     const dc = e.target.closest('[data-del-case]');
     if (dc && confirm('Delete this FMLA case?')) {
       state.fmlaCases = state.fmlaCases.filter(x => x.id !== dc.dataset.delCase);
@@ -2930,13 +3333,22 @@ function bindEvents() {
     }
     const dl = e.target.closest('[data-del-leave]');
     if (dl && confirm('Delete this leave entry?')) {
+      const target = state.leaves.find(x => x.id === dl.dataset.delLeave);
       state.leaves = state.leaves.filter(x => x.id !== dl.dataset.delLeave);
+      if (target && leaveCharge(target) === 'holiday') {
+        const hol = state.holidays.find(h => h.observed === target.date && h.exchange);
+        if (hol) hol.exchange = false;
+      }
       queueSave(); renderLeave(); renderCalendar(); renderToday();
     }
     const dh = e.target.closest('[data-del-holiday]');
     if (dh && confirm('Delete this holiday record?')) {
+      const target = state.holidays.find(x => x.id === dh.dataset.delHoliday);
       state.holidays = state.holidays.filter(x => x.id !== dh.dataset.delHoliday);
-      queueSave(); renderLeave(); renderCalendar();
+      if (target?.observed) {
+        state.leaves = state.leaves.filter(l => !(l.date === target.observed && leaveCharge(l) === 'holiday'));
+      }
+      queueSave(); renderLeave(); renderCalendar(); renderToday();
     }
   });
 
@@ -2980,8 +3392,62 @@ function bindEvents() {
       p[key] = String(document.getElementById(id)?.value || '').trim();
     }
     state.settings.profile = p;
-    queueSave(); renderSettings(); renderReportProfile();
+    queueSave(); renderSettings(); renderReportProfile(); renderToday(); renderCalendar();
     showToast('Employee profile saved.', 'good');
+  });
+
+  document.getElementById('todayHolidayBanner')?.addEventListener('click', e => {
+    const jump = e.target.closest('[data-hol-jump]');
+    if (jump) {
+      setActiveDate(jump.getAttribute('data-hol-jump'), 'today');
+      return;
+    }
+    const electAl = e.target.closest('[data-hol-elect-al]');
+    if (electAl) {
+      const dt = electAl.getAttribute('data-hol-elect-al');
+      setHolidayExchangeForDate(dt, true);
+      showToast('Annual Leave Exchange (+AL credit) enabled for this holiday.', 'good');
+      return;
+    }
+    const setPay = e.target.closest('[data-hol-set-pay]');
+    if (setPay) {
+      const dt = setPay.getAttribute('data-hol-set-pay');
+      setHolidayExchangeForDate(dt, false);
+      showToast('Standard Holiday Leave Pay (Code 58) selected.', 'info');
+      return;
+    }
+    const open3971 = e.target.closest('[data-hol-open-3971]');
+    if (open3971) {
+      openOrCreateHolidayExchange3971(open3971.getAttribute('data-hol-open-3971'));
+      return;
+    }
+    const editRec = e.target.closest('[data-hol-edit-record]');
+    if (editRec) {
+      openHolidayRecordFormForDate(editRec.getAttribute('data-hol-edit-record'));
+    }
+  });
+  document.getElementById('todayHolidayBanner')?.addEventListener('change', e => {
+    const sel = e.target.closest('[data-hol-off-hours]');
+    if (!sel) return;
+    const dt = sel.getAttribute('data-hol-off-hours');
+    const val = sel.value === 'auto' ? null : Number(sel.value);
+    setHolidayOffHoursForDate(dt, val);
+    showToast('Updated Paid Holiday Leave (Code 58) hours for this holiday.', 'good');
+  });
+
+  document.getElementById('saveHolidayPolicy')?.addEventListener('click', () => {
+    state.settings.holidayPolicy = {
+      holidayLeaveMode: document.getElementById('setHolidayLeaveMode').value || 'auto',
+      defaultHolidayHours: Math.max(0, Math.min(24, Number(document.getElementById('setDefaultHolidayHours').value || 8))),
+      defaultExchangeCode: document.getElementById('setDefaultExchangeCode').value || '28',
+      scheduleAwareDesignated: document.getElementById('setScheduleAwareDesignated').checked
+    };
+    queueSave();
+    renderSettings();
+    renderToday();
+    renderCalendar();
+    renderLeave();
+    showToast('Holiday & designated holiday rules saved.', 'good');
   });
 
   document.getElementById('autoServiceDayToggle')?.addEventListener('change', e => {

@@ -214,6 +214,9 @@
           <!-- Overnight / Tour 1 USPS Service-Day Context Banner (shown only on cross-midnight tours) -->
           <div class="overnight-banner hidden no-print" id="overnightTourBanner" role="status"></div>
 
+          <!-- Active Holiday / Designated Holiday & Compensation Election Banner -->
+          <div class="holiday-banner hidden no-print" id="todayHolidayBanner" role="region" aria-label="Holiday and compensation status"></div>
+
           <!-- Hero Next-Punch Action Bar -->
           <div class="hero-punch-bar no-print" id="heroPunchBar">
             <div>
@@ -521,7 +524,7 @@
         <div class="upcoming-holidays" id="upcomingHolidays">
           <div class="row between">
             <h3 style="margin:0">Upcoming USPS holidays</h3>
-            <span class="smalltext muted">Standard federal observed dates</span>
+            <span class="smalltext muted" id="upcomingHolidaysSub">Schedule-aware USPS designated dates</span>
           </div>
           <div class="holiday-upcoming-list" id="upcomingHolidayList"></div>
         </div>
@@ -647,6 +650,7 @@
                 <option value="iod-owcp">LWOP — IOD/OWCP (49)</option>
                 <option value="military-lwop">LWOP — Military (44)</option>
                 <option value="holiday">Holiday — AL Leave Exchange (28)</option>
+                <option value="holiday-leave">Holiday Leave — Paid Off (58)</option>
                 <option value="cop">COP — USPS (71)</option>
                 <option value="military">Military Leave (67)</option>
                 <option value="court-duty">Court Duty (61)</option>
@@ -765,7 +769,8 @@
             <div class="field"><label for="holidayWorked">Worked designated holiday?</label><select id="holidayWorked"><option value="no">No</option><option value="yes">Yes</option></select></div>
             <div class="field"><label for="holidayExchange">Elect AL instead of holiday pay?</label><select id="holidayExchange"><option value="no">No</option><option value="yes">Yes</option></select></div>
             <div class="field small"><label for="holidayCredit">AL credit (h)</label><input id="holidayCredit" max="8" min="0" step="0.01" type="number" value="8" /></div>
-            <div class="field tiny"><label for="holidayCode">Code</label><input id="holidayCode" value="106" /></div>
+            <div class="field small"><label for="holidayPaidOffHours">Code 58 paid (h)</label><input id="holidayPaidOffHours" max="24" min="0" step="0.01" type="number" placeholder="Auto (8)" /></div>
+            <div class="field tiny"><label for="holidayCode">Code</label><input id="holidayCode" value="28" placeholder="28 / 106" /></div>
           </div>
           <div class="partial-leave-panel" style="margin-top:10px">
             <h3 style="margin-top:0">Holiday assignment facts (optional)</h3>
@@ -919,6 +924,7 @@
                 <div class="field"><label for="ocrPot">Penalty OT</label><input id="ocrPot" inputmode="decimal" placeholder="0.00" /></div>
                 <div class="field"><label for="ocrNight">Night diff</label><input id="ocrNight" inputmode="decimal" placeholder="0.00" /></div>
                 <div class="field"><label for="ocrLeave">Leave h</label><input id="ocrLeave" inputmode="decimal" placeholder="0.00" /></div>
+                <div class="field"><label for="ocrHoliday">Holiday (58/28) h</label><input id="ocrHoliday" inputmode="decimal" placeholder="0.00" /></div>
               </div>
               <div class="row">
                 <button type="button" class="btn" id="compareOcr">Compare with TourClicks</button>
@@ -1016,6 +1022,39 @@
               <div class="field"><label for="setLeaveYearEnd">Leave year end</label><input id="setLeaveYearEnd" type="date" value="2027-01-08" /></div>
             </div>
             <button type="button" class="btn" id="saveAccrual" style="margin-top:10px">Save accrual settings</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12" id="holidayPolicyPanel">
+          <summary><b>Holiday &amp; designated holiday rules</b><span class="settings-summary" id="holidayPolicySummary">Career · 8.00h Code 58</span></summary>
+          <div class="accordion-body">
+            <div class="callout info">Controls automatic Paid Holiday Leave (<b>Code 58</b>) when off on a holiday, schedule-aware Designated Holiday shifting (ELM 434.411), and default Holiday-to-AL Leave Exchange codes (<b>Code 28 / 106</b>).</div>
+            <div class="row">
+              <div class="field">
+                <label for="setHolidayLeaveMode">Unworked holiday pay / hours (Code 58)</label>
+                <select id="setHolidayLeaveMode">
+                  <option value="auto">Auto — Career gets Paid Holiday Leave (58); Noncareer manual</option>
+                  <option value="always">Always auto-register Paid Holiday Leave (58)</option>
+                  <option value="off">Manual only (0.00 h unless recorded)</option>
+                </select>
+              </div>
+              <div class="field small">
+                <label for="setDefaultHolidayHours">Default Code 58 hours</label>
+                <input id="setDefaultHolidayHours" type="number" min="0" max="24" step="0.01" value="8" />
+              </div>
+              <div class="field">
+                <label for="setDefaultExchangeCode">Default AL Exchange code</label>
+                <select id="setDefaultExchangeCode">
+                  <option value="28">28 — Holiday AL Leave Exchange (3971)</option>
+                  <option value="106">106 — Annual Leave in Lieu of Holiday Work</option>
+                </select>
+              </div>
+            </div>
+            <label class="inline-check" style="margin-top:10px">
+              <input id="setScheduleAwareDesignated" type="checkbox" checked />
+              <span>Auto-shift Designated Holidays using my weekly N/S days (USPS ELM 434.411 — uncheck for fixed Mon–Fri federal observed dates)</span>
+            </label>
+            <button type="button" class="btn" id="saveHolidayPolicy" style="margin-top:10px">Save holiday rules</button>
           </div>
         </details>
 
@@ -1141,6 +1180,7 @@
                 <option value="iod-owcp">LWOP — IOD/OWCP (49)</option>
                 <option value="military-lwop">LWOP — Military (44)</option>
                 <option value="holiday">Holiday / AL Lv Exch (28)</option>
+                <option value="holiday-leave">Other — Holiday Leave (58)</option>
                 <option value="cop">COP — See reverse (71)</option>
                 <option value="military">Other — Military (67)</option>
                 <option value="court-duty">Other — Court Duty (61)</option>

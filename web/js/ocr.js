@@ -104,11 +104,17 @@ function parseOcrReviewedText() {
   const il = ocrMatchUsps(clean, ['IN\\s*(?:FROM\\s*)?LUNCH', 'LUNCH\\s*IN', 'IL'], 'clock');
   const et = ocrMatchUsps(clean, ['END\\s*TOUR', 'ET', 'END\\s*WORK'], 'clock');
 
-  const regular = ocrMatchUsps(clean, [
+  const regularRaw = ocrMatchUsps(clean, [
     '(?:52[\\s\\-]*)?WORK(?:ED)?\\s*HOURS?(?:\\s*TOTAL)?',
     'REG(?:ULAR)?(?:\\s*HOURS?)?(?:\\s*TOTAL)?',
     'STRAIGHT(?:\\s*TIME)?(?:\\s*TOTAL)?'
   ], 'number');
+
+  const holWork = ocrMatchUsps(clean, [
+    '(?:57[\\s\\-]*)?HOLIDAY[\\s\\-]*WORK(?:ED)?(?:\\s*(?:PAY|HOURS?))?'
+  ], 'number');
+
+  const regular = regularRaw != null ? regularRaw : holWork;
 
   const ot = ocrMatchUsps(clean, [
     '(?:53[\\s\\-]*)?OVERTIME(?:\\s*HOURS?)?',
@@ -126,10 +132,16 @@ function parseOcrReviewedText() {
     '\\bND\\b'
   ], 'number');
 
+  const holiday = ocrMatchUsps(clean, [
+    '(?:(?:28|106)[\\s\\-]*)?HOLIDAY[\\s\\-]*(?:ANNUAL\\s*LEAVE|AL)(?:[\\s\\-]*(?:LEAVE\\s*)?(?:EXCHANGE|EXCH))?(?:\\s*HOURS?)?',
+    '(?:28|106)[\\s\\-]*(?:AL|ANNUAL\\s*LEAVE)[\\s\\-]*(?:EXCHANGE|EXCH)',
+    '(?:58[\\s\\-]*)?HOLIDAY[\\s\\-]*LEAVE(?:[\\s\\-]*PAY)?(?:\\s*HOURS?)?'
+  ], 'number');
+
   const leave = ocrMatchUsps(clean, [
     '(?:55|56)[\\s\\-]*(?:ANNUAL|SICK)\\s*LEAVE',
     '(?:ANNUAL|SICK)\\s*LEAVE(?:\\s*HOURS?)?',
-    'LEAVE(?:\\s*HOURS?)?'
+    '(?!HOLIDAY\\s*)\\b(?:55|56)[\\s\\-]*LEAVE(?:\\s*HOURS?)?'
   ], 'number');
 
   const values = {
@@ -138,12 +150,12 @@ function parseOcrReviewedText() {
     ol: ol ? formatUspsFromClock(ol) : '',
     il: il ? formatUspsFromClock(il) : '',
     et: et ? formatUspsFromClock(et) : '',
-    regular, ot, pot, night, leave
+    regular, ot, pot, night, leave, holiday
   };
 
   const ids = {
     date: 'ocrDate', bt: 'ocrBt', ol: 'ocrOl', il: 'ocrIl', et: 'ocrEt',
-    regular: 'ocrRegular', ot: 'ocrOt', pot: 'ocrPot', night: 'ocrNight', leave: 'ocrLeave'
+    regular: 'ocrRegular', ot: 'ocrOt', pot: 'ocrPot', night: 'ocrNight', leave: 'ocrLeave', holiday: 'ocrHoliday'
   };
   for (const [key, id] of Object.entries(ids)) {
     const el = document.getElementById(id);
@@ -157,7 +169,7 @@ function parseOcrReviewedText() {
 
 function ocrFieldValues() {
   const num = id => {
-    const v = document.getElementById(id)?.value.trim() || '';
+    const v = String(document.getElementById(id)?.value ?? '').trim();
     return v === '' ? null : Number(v.replace(',', '.'));
   };
   return {
@@ -170,7 +182,8 @@ function ocrFieldValues() {
     ot: num('ocrOt'),
     pot: num('ocrPot'),
     night: num('ocrNight'),
-    leave: num('ocrLeave')
+    leave: num('ocrLeave'),
+    holiday: num('ocrHoliday')
   };
 }
 
@@ -212,7 +225,15 @@ function compareOcrValues() {
   const date = v.date;
   const day = getDay(date);
   const c = calcDay(day);
-  const leave = state.leaves.filter(l => l.date === date).reduce((sum, l) => sum + Number(l.hours || 0), 0);
+  const hCalc = calcHolidayForDate(date);
+  const absenceLeave = state.leaves.filter(l => l.date === date && leaveCharge(l) !== 'holiday').reduce((sum, l) => sum + Number(l.hours || 0), 0);
+  const holHours = hCalc?.isActive
+    ? (hCalc.exchange ? Number(hCalc.alCreditHours || 0) : Number(hCalc.totalHolidayLeaveCode58 || 0))
+    : 0;
+  // If user pasted 8.00 into Leave h instead of Holiday h on an unworked holiday with 0 AL/SL leave, match cleanly
+  const leaveTarget = (v.holiday == null && v.leave != null && absenceLeave === 0 && hCalc?.isActive && !day.beginTour)
+    ? holHours
+    : absenceLeave;
   const tc = {
     bt: day.beginTour || '',
     ol: day.outLunch || '',
@@ -222,8 +243,13 @@ function compareOcrValues() {
     ot: Number(c.regularOt || 0),
     pot: Number(c.penaltyOt || 0),
     night: Number(c.nightHours || 0),
-    leave
+    leave: leaveTarget,
+    holiday: holHours
   };
+
+  const holLabel = hCalc?.isActive && hCalc.exchange
+    ? `Holiday AL Exchange (Code ${hCalc.exchangeCode})`
+    : 'Holiday Leave / Pay (Code 58)';
 
   const rows = [
     comparisonRow('Begin Tour', v.bt, tc.bt, 'clock'),
@@ -234,7 +260,8 @@ function compareOcrValues() {
     comparisonRow('Overtime', v.ot, tc.ot),
     comparisonRow('Penalty overtime', v.pot, tc.pot),
     comparisonRow('Night differential', v.night, tc.night),
-    comparisonRow('Leave', v.leave, tc.leave)
+    comparisonRow('Leave', v.leave, tc.leave),
+    comparisonRow(holLabel, v.holiday, tc.holiday)
   ];
   ocrLastDifferences = rows;
 
@@ -488,7 +515,7 @@ function openSavedComparison(id) {
   document.getElementById('ocrRawText').value = item.rawText || '';
   const ids = {
     date: 'ocrDate', bt: 'ocrBt', ol: 'ocrOl', il: 'ocrIl', et: 'ocrEt',
-    regular: 'ocrRegular', ot: 'ocrOt', pot: 'ocrPot', night: 'ocrNight', leave: 'ocrLeave'
+    regular: 'ocrRegular', ot: 'ocrOt', pot: 'ocrPot', night: 'ocrNight', leave: 'ocrLeave', holiday: 'ocrHoliday'
   };
   for (const [key, id2] of Object.entries(ids)) {
     const val = item.values?.[key];

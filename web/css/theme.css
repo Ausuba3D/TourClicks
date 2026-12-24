@@ -595,6 +595,114 @@ textarea::placeholder {
   font-size: 12px;
 }
 
+/* Active Holiday / Designated Holiday & Compensation Election Banner */
+.holiday-banner {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.holiday-banner.is-exchange {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+
+.holiday-banner.shifted-only {
+  border-color: var(--border-strong);
+  background: var(--bg-card-elevated);
+}
+
+.holiday-banner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.holiday-banner-title {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.holiday-banner-sub {
+  color: var(--ink-secondary);
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.holiday-comp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.holiday-comp-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+}
+
+.holiday-comp-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 7px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.holiday-comp-btn:hover {
+  color: var(--ink);
+  background: var(--bg-card-subtle);
+}
+
+.holiday-comp-btn.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+.holiday-comp-btn.active.al-credit {
+  background: var(--good);
+  color: #022C22;
+}
+
+.holiday-hours-select {
+  width: auto !important;
+  min-height: 30px !important;
+  padding: 3px 8px !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  border-radius: 8px !important;
+}
+
+.week-bar-seg.hol {
+  background: #10B981;
+  opacity: 0.85;
+}
+
+.tc-ribbon-segment.holiday,
+.tc-swatch.holiday {
+  background: #10B981;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
