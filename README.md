@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://ausuba3d.github.io/TourClicks/"><img src="https://img.shields.io/badge/Launch_App-TourClicks_PWA-2563EB?style=for-the-badge&logo=pwa&logoColor=white" alt="Launch TourClicks PWA" /></a>
   <a href="https://github.com/Ausuba3D/TourClicks/actions/workflows/verify-web.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ausuba3D/TourClicks/verify-web.yml?branch=main&style=for-the-badge&label=PWA%20Build" alt="PWA Build Status" /></a>
-  <img src="https://img.shields.io/badge/Version-2.1.0-0EA5E9?style=for-the-badge" alt="Version 2.1.0" />
+  <img src="https://img.shields.io/badge/Version-2.2.0-0EA5E9?style=for-the-badge" alt="Version 2.2.0" />
   <img src="https://img.shields.io/badge/Privacy-100%25_Local--First-059669?style=for-the-badge" alt="100% Local-First" />
 </p>
 
@@ -49,14 +49,14 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 ## Core Capabilities
 
 ### 1. Action-First Daily Timecard, Simple/Full Mode & Smart Lunch Countdown
-- **Simple & Full UI Modes + `USPS 100s | AM/PM` Switch:** Defaults to a clean **Simple** interface with a large centered **Stamp** button and **USPS decimal hundredths (`0.01 hr = 36s`)** primary inputs (plus a 1-tap `AM/PM` toggle or **Full** dual-input mode).
+- **Simple & Full UI Modes + `USPS 100s | AM/PM` Switch & Compact Header Menu:** Defaults to a clean **Simple** interface with a compact top-bar mode badge, collapsible quick-actions menu (`⚙` Settings, `ⓘ` About, `☀/🌙` Theme, `☕` Support), a large centered **Stamp** button, and **USPS decimal hundredths (`0.01 hr = 36s`)** primary inputs (plus a 1-tap `AM/PM` toggle or **Full** dual-input mode).
 - **Postal Week `40h` OT & `56h` Penalty OT Progress Bar:** Live Saturday–Friday postal workweek rollup tracking straight time, paid holiday/leave credit toward `40h` (`ELM 434.131`), daily/weekly overtime (`> 8h/day` or `> 40h/week`), penalty overtime (`> 10h/day` or `> 56h/week`), nonscheduled-day overtime, night differential (`18:00–06:00`), and December penalty-overtime exclusion windows.
-- **Chronological Tour Ribbon & Smart Lunch Countdown:** Visual day-composition timeline with a 6-hour lunch marker plus a timestamp-backed **Lunch Countdown** featuring `30 min`, `60 min`, and automatic late-adjusted **`Late offset / Custom`** presets alongside your exact target **`IL`** ring time in both `100s` and `AM/PM`.
+- **Chronological Tour Ribbon & Smart Lunch Countdown:** Visual day-composition timeline with a 6-hour lunch marker plus a timestamp-backed **Lunch Countdown** featuring `30 min`, `60 min`, and **`Custom`** minutes (silently defaulting to your adjusted minutes when arriving late) alongside your exact target **`IL`** ring time in both `100s` and `AM/PM`.
 - **Optional Live Retirement Countdown:** Ticks live (`Years · Months · Days · HH:MM:SS`) alongside **USPS Pay Periods (`PP`) remaining** and **Scheduled Workdays remaining** (automatically excluding regular `N/S` days and USPS holidays), pinnable to the bottom or top of `Today`.
 - **Tour 1, Cross-Midnight Support & 1-Tap Tour Presets:** Quick **Tour 2 / Carrier / Tour 3 / Tour 1** schedule presets and `N/S` day pills, sticky open-tour lock across midnight, automatic USPS Tour 1 Service-Day targeting (majority-hours rule), and automatic per-row `MMDD` midnight rollover on PS Form 1260.
 
 ### 2. Streamlined USPS Calculators
-- **Compact 2-Way Hundredths ⇄ Clock Converter:** Instant side-by-side conversion (`0.01 hr = 36 sec`, `0.10 hr = 6 min`) with a quick hundredths reference strip.
+- **Compact 2-Way Hundredths ⇄ Clock Converter:** Instant side-by-side conversion (`0.01 hr = 36 sec`, `0.10 hr = 6 min`).
 - **Auto-Loaded Late, Lunch & Personal Offset `ET` Calculator:** Automatically loads `Today`'s rings to display your **Personal offset ET** and **Adjusted USPS punch** immediately, with a collapsible **"Plan early leave or edit times"** drawer for what-if planning.
 - **Partial-Leave Interval Calculator:** Computes net leave hours with automatic scheduled-lunch deduction and 1-tap transfer to **Leave & PS Form 3971**.
 
@@ -66,7 +66,7 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 
 ### 4. Leave Balances, Holidays, FMLA Cases & Postal Calendar
 - **Schedule-Aware USPS Holidays & Designated Holidays (`ELM 434.411`):** Automatically shifts Designated Holidays based on your weekly `N/S` days, registers Paid Holiday Leave (**Code `58`**) toward your `40h` paid postal week (`ELM 434.131`) without deducting `AL`/`SL`, tracks Holiday-Worked Pay (**Code `57`**), and supports 1-tap **Holiday-to-Annual-Leave Exchange (`Code 28 / 106`)** with instant **PS Form 3971** generation from the **Today** holiday banner.
-- **ePayroll Accrual Projections:** Tracks carried-over, earned, advanced, and projected Annual Leave (`AL`) and Sick Leave (`SL`) across 26/27-period postal leave years, automatically incorporating banked `Code 28`/`106` holiday-to-AL exchange credits.
+- **Verified ePayroll Checkpoint, Multi-Year Leave Rollover (`ELM 512.12`) & Wounded Warrior Leave (`MI EL-510`):** Deterministic multi-year USPS Leave Year rollover across `26`/`27`-PP calendars (`4/6/8h` Career tiers, `520h/440h/640h` carryover caps, `80h` LWOP accrual reduction exempting Military `44` & OWCP `49`, LCD `3-yr/15-yr` step-ups, Part-Time Career, and Noncareer `1h/20h` + 360-day Break-in-Service), opt-in **Wounded Warrior Leave** (`104h/yr`, `0h` carryover, PS Form 5980 reminder), and a **Sync / Check with ePayroll** Discrepancy Detective with 1-tap unlogged workday detection and Timeline dispute logging.
 - **FMLA Case & Renewal Alerts:** Monitors case expiration windows, reference numbers, and cumulative FMLA hours per case.
 - **Postal Pay-Period Calendar:** Alternating 14-day pay-period shading, `PP` start Saturdays, biweekly paydays (`PAY`), official & designated holidays (`H` / `DH` / `NS·H`), `NS` days, and dot indicators.
 
@@ -105,7 +105,7 @@ TourClicks/
 ├── brand/                  # Official TourClicks logo wordmark & app icon assets
 ├── docs/tutorials/         # PDF and editable DOCX user guides
 ├── tools/verify_release.py # Automated release, branding & security verification
-└── web/                    # TourClicks 2.1 Pure PWA source
+└── web/                    # TourClicks 2.2 Pure PWA source
     ├── index.html          # App shell, views & PS Form 3971 / 1260 modals
     ├── manifest.webmanifest# Installable WebAPK & PWA manifest
     ├── sw.js               # Offline Service Worker & WASM OCR runtime cache

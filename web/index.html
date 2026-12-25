@@ -10,7 +10,7 @@
   <meta name="description" content="TourClicks — Free local-first USPS timecard PWA, hundredths time calculator (0.01 hr = 36s), fillable PS Form 1260 &amp; PS Form 3971 PDF generator, Postal Week 40h/56h overtime tracker, FMLA &amp; leave accrual tracker, and on-device LiteBlue OCR comparison." />
   <meta name="keywords" content="TourClicks, USPS hundredths calculator, USPS time converter, fillable PS Form 1260 PDF, PS Form 3971 PDF generator, postal timecard app, USPS pay period calendar, USPS penalty overtime tracker, USPS FMLA tracker, LiteBlue virtual timecard OCR, Ausuba3D" />
   <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/" />
-  <meta name="app-version" content="2.1.0" />
+  <meta name="app-version" content="2.2.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="TourClicks" />
@@ -42,7 +42,7 @@
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Android, iOS, Windows, macOS, Linux, ChromeOS",
       "browserRequirements": "Requires modern browser with IndexedDB and JavaScript",
-      "softwareVersion": "2.1.0",
+      "softwareVersion": "2.2.0",
       "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
@@ -52,9 +52,10 @@
       "featureList": [
         "Simple & Full UI modes with USPS hundredths (0.01 hr = 36s) default punch grid and 1-tap Tour presets",
         "Daily BT, OL, IL, ET clock-ring recordkeeping with Tour 1 overnight service-day support",
-        "Smart Lunch Countdown (30m, 60m, auto late-offset custom) with target In-Lunch (IL) ring time",
+        "Smart Lunch Countdown (30m, 60m, custom minutes) with target In-Lunch (IL) ring time",
         "Postal Week (Saturday-Friday) 40-hour overtime, 56-hour penalty overtime, and ELM 434.411 Designated Holiday engine",
         "Paid Holiday Leave (Code 58), Holiday Work (Code 57), and 1-tap Holiday-to-AL Exchange (Code 28 / 106)",
+        "Verified ePayroll Checkpoint, Discrepancy Detective, deterministic ELM 512.12 multi-year Leave Rollover, and Wounded Warrior Leave (MI EL-510)",
         "Compact 2-way hundredths converter and auto-loaded Personal Offset ET makeup calculator",
         "Official fillable 2-page PS Form 1260 (March 1993) and PS Form 3971 PDF generators",
         "Optional live Retirement Countdown (Years, Months, Days, HH:MM:SS, Pay Periods, and Scheduled Workdays)",
@@ -92,7 +93,7 @@
           <h1>TourClicks</h1>
           <span class="pp-badge-header tabular" id="headerPpBadge">PP01-WK1</span>
         </div>
-        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.1.0</div>
+        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.2.0</div>
       </div>
       <div class="header-actions">
         <button type="button" class="header-timer-pill tabular hidden no-print" id="headerTimerPill" title="Jump to active timer">
@@ -104,30 +105,79 @@
           <span class="mode-dot"></span>
           <span id="uiModeToggleText">Simple</span>
         </button>
-        <button type="button" class="header-icon-btn no-print" id="themeToggleBtn" title="Switch Carbon &amp; Sky / Postal Cobalt theme" aria-label="Toggle theme">
-          <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
-        <button type="button" class="header-icon-btn no-print" id="settingsNavBtn" data-view="settings" title="Settings &amp; Backup" aria-label="Settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-        </button>
-        <button type="button" class="header-icon-btn coffee-header-btn no-print" id="supportButton" title="Support TourClicks · Buy Me a Coffee &amp; About" aria-label="Buy Me a Coffee and Support">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
-            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
-            <line x1="6" y1="2" x2="6" y2="4"></line>
-            <line x1="10" y1="2" x2="10" y2="4"></line>
-            <line x1="14" y1="2" x2="14" y2="4"></line>
-          </svg>
-        </button>
+        <details class="header-menu no-print" id="headerQuickMenu">
+          <summary class="header-icon-btn header-menu-trigger" id="headerMenuTrigger" title="Menu · Settings, About, Theme &amp; Support" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="6" x2="20" y2="6"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="18" x2="20" y2="18"></line>
+            </svg>
+          </summary>
+          <div class="header-menu-popover" role="menu" aria-label="Quick actions and settings">
+            <div class="header-menu-mode-row">
+              <span class="smalltext muted" style="font-weight:750">View</span>
+              <div class="inline-mode-switch">
+                <button type="button" class="inline-mode-btn active" data-menu-ui-mode="simple">Simple</button>
+                <button type="button" class="inline-mode-btn" data-menu-ui-mode="full">Full</button>
+              </div>
+            </div>
+            <button type="button" class="header-menu-item" id="settingsNavBtn" data-view="settings" role="menuitem">
+              <span class="header-menu-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+              </span>
+              <span class="header-menu-copy">
+                <b>Settings &amp; Backup</b>
+                <small>Profile, schedule, leave rules &amp; JSON</small>
+              </span>
+            </button>
+            <button type="button" class="header-menu-item" id="openAboutMenuBtn" role="menuitem">
+              <span class="header-menu-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="16" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+              </span>
+              <span class="header-menu-copy">
+                <b>About TourClicks</b>
+                <small>v2.2.0 · App info, storage &amp; privacy</small>
+              </span>
+            </button>
+            <button type="button" class="header-menu-item" id="themeToggleBtn" role="menuitem">
+              <span class="header-menu-icon">
+                <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+                <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+              </span>
+              <span class="header-menu-copy">
+                <b>Switch Theme</b>
+                <small id="themeMenuSub">Carbon &amp; Sky (Dark)</small>
+              </span>
+            </button>
+            <button type="button" class="header-menu-item coffee" id="supportButton" role="menuitem">
+              <span class="header-menu-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
+                  <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
+                  <line x1="6" y1="2" x2="6" y2="4"></line>
+                  <line x1="10" y1="2" x2="10" y2="4"></line>
+                  <line x1="14" y1="2" x2="14" y2="4"></line>
+                </svg>
+              </span>
+              <span class="header-menu-copy">
+                <b>Buy Me a Coffee</b>
+                <small>Support Ausuba3D &amp; community links</small>
+              </span>
+            </button>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -400,7 +450,7 @@
           <summary>
             <div>
               <h2>Live timers · Lunch countdown</h2>
-              <div class="section-sub">30m, 60m, or late-offset custom countdown with target In-Lunch (IL) ring time.</div>
+              <div class="section-sub">30m, 60m, or custom countdown with target In-Lunch (IL) ring time.</div>
             </div>
             <span class="tag" id="timerSummaryBadge">Tap to open</span>
           </summary>
@@ -410,7 +460,7 @@
                 <div class="preset-chip-bar" id="lunchPresetBar" style="margin-bottom:0">
                   <button type="button" class="preset-chip active" data-lunch-preset="30">30 min</button>
                   <button type="button" class="preset-chip" data-lunch-preset="60">60 min</button>
-                  <button type="button" class="preset-chip" data-lunch-preset="offset" id="lunchOffsetPresetBtn">Custom (30m)</button>
+                  <button type="button" class="preset-chip" data-lunch-preset="custom" id="lunchOffsetPresetBtn">Custom</button>
                 </div>
                 <div class="lunch-custom-input-wrap">
                   <label for="lunchCustomMinutes" class="smalltext muted" style="margin:0">Min:</label>
@@ -437,7 +487,7 @@
                 <button type="button" class="btn outline" data-timer="lunch" data-action="reset">Reset</button>
                 <button type="button" class="btn small outline hidden" id="enableLunchAlertBtn">Enable browser alert</button>
               </div>
-              <div class="footer-note">Screen-locked phones may mute browser chimes — set your phone clock alarm to the Target IL time above if pocketing your device. Short lunches or makeup offsets require supervisor approval.</div>
+              <div class="footer-note">Screen-locked phones may mute browser chimes — set your phone clock alarm to the Target IL time above if pocketing your device. Short lunches require supervisor approval.</div>
             </div>
           </div>
         </details>
@@ -474,15 +524,6 @@
                 <div class="calc-result compact-result mono" id="clockResult">--</div>
               </div>
             </div>
-          </div>
-          <div class="hundredths-cheat-strip mono" style="margin-top:10px">
-            <b>100s key (0.01 = 36s):</b>
-            <span>0.08 = 5m</span> ·
-            <span>0.17 = 10m</span> ·
-            <span>0.25 = 15m</span> ·
-            <span>0.33 = 20m</span> ·
-            <span>0.50 = 30m</span> ·
-            <span>0.75 = 45m</span>
           </div>
         </div>
 
@@ -692,15 +733,66 @@
 
     <!-- ==================== 5. LEAVE, FMLA & PS FORM 3971 VIEW ==================== -->
     <section class="view" id="leave">
-      <!-- Top Always-Visible Leave Balances Card -->
+      <!-- Top Always-Visible Leave Balances, Audit Flags & ePayroll Checkpoint Sync Card -->
       <div class="card" style="margin-bottom:14px">
         <div class="row between" style="margin-bottom:8px">
           <div>
             <h2 style="margin-bottom:2px">Leave balances &amp; accrual estimate</h2>
-            <div class="section-sub">Projected from your ePayroll baseline, accrued pay periods, and holiday AL exchanges.</div>
+            <div class="section-sub" id="leaveCheckpointSubtitle">Auto-projects USPS Leave Year accruals, rollovers, and holiday AL exchanges.</div>
           </div>
-          <button type="button" class="btn small outline no-print" id="jumpAccrualSettingsBtn">Set ePayroll baselines</button>
+          <div class="row no-print" style="gap:6px">
+            <button type="button" class="btn small" id="toggleEpayrollSyncBtn">Sync / Check with ePayroll</button>
+            <button type="button" class="btn small outline" id="jumpAccrualSettingsBtn">Accrual rules ⚙</button>
+          </div>
         </div>
+
+        <!-- Proactive Leave Audit Flags & New-Leave-Year Rollover Banner -->
+        <div id="leaveAuditWarnings" class="no-print"></div>
+
+        <!-- Inline ePayroll Reconcile, Discrepancy Detective & Fresh-Start Checkpoint Drawer -->
+        <div class="epayroll-sync-drawer hidden no-print" id="epayrollSyncDrawer">
+          <div class="row between" style="margin-bottom:6px">
+            <div>
+              <b>Sync or Compare with LiteBlue ePayroll Stub</b>
+              <div class="smalltext muted">Enter the Available AL and Current SL from your latest paystub to flag TACS discrepancies or start fresh from that pay period without double-counting prior accruals.</div>
+            </div>
+            <button type="button" class="btn small outline" id="closeEpayrollSyncBtn">Close</button>
+          </div>
+          <div class="preset-chip-bar" id="syncDatePresetBar">
+            <button type="button" class="preset-chip" data-sync-date-preset="last-pp">Last Ended Pay Period</button>
+            <button type="button" class="preset-chip" data-sync-date-preset="this-pp">Current Pay Period End</button>
+            <button type="button" class="preset-chip" data-sync-date-preset="today">Today</button>
+          </div>
+          <div class="row">
+            <div class="field small">
+              <label for="syncEpayrollDate">Pay period ending / as-of date</label>
+              <input id="syncEpayrollDate" type="date" />
+            </div>
+            <div class="field small">
+              <label for="syncEpayrollAl">ePayroll Available AL (h)</label>
+              <input id="syncEpayrollAl" type="number" step="0.01" placeholder="e.g. 76.00" />
+            </div>
+            <div class="field small" id="syncEpayrollSlField">
+              <label for="syncEpayrollSl">ePayroll Current SL (h)</label>
+              <input id="syncEpayrollSl" type="number" step="0.01" placeholder="e.g. 52.00" />
+            </div>
+            <div class="field small hidden" id="syncEpayrollWwlField">
+              <label for="syncEpayrollWwl">Available WWL (h)</label>
+              <input id="syncEpayrollWwl" type="number" step="0.01" max="104" min="0" placeholder="104.00" />
+            </div>
+            <div class="field small">
+              <label for="syncEpayrollLwop">LWOP YTD (optional)</label>
+              <input id="syncEpayrollLwop" type="number" step="0.01" min="0" placeholder="0.00" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="btn secondary" id="runEpayrollCheckBtn">Compare &amp; check for errors</button>
+            <button type="button" class="btn" id="quickApplyEpayrollSyncBtn">Sync &amp; start fresh from this stub</button>
+          </div>
+          <div id="epayrollSyncResult" style="margin-top:10px"></div>
+          <div id="epayrollSyncHistoryWrap" style="margin-top:8px"></div>
+        </div>
+
         <div id="leaveSummary"></div>
       </div>
 
@@ -790,6 +882,9 @@
               <input id="leaveCode" placeholder="55 (05500)" value="55 (05500)" />
               <div class="smalltext muted" id="leaveCodeHint" style="margin-top:3px">Annual</div>
             </div>
+          </div>
+          <div class="callout info hidden" id="wwlForm5980Hint" style="margin-top:8px;margin-bottom:0">
+            <b>Wounded Warrior Leave (Code 86 · MI EL-510):</b> Up to 104.00 h credited per USPS Leave Year (non-carryover) for qualifying 30%+ service-connected disability treatment. Attach <b>PS Form 5980</b> verification with your PS Form 3971.
           </div>
 
           <!-- Partial-Day Leave Interval & Lunch / Manual Hours Handling (Shown only when Partial Day is selected) -->
@@ -1072,6 +1167,7 @@
               <div class="row">
                 <button type="button" class="btn" id="compareOcr">Compare with TourClicks</button>
                 <button type="button" class="btn secondary" id="saveOcrComparison" disabled>Save reviewed comparison</button>
+                <button type="button" class="btn small outline hidden" id="sendOcrToLeaveSyncBtn">Send balances to Leave Sync</button>
               </div>
               <div id="ocrComparisonResults" style="margin-top:10px">
                 <div class="smalltext muted">Run OCR or paste text, review extracted fields, then tap Compare with TourClicks. Differences of 90s or less are classified as a Small clock variance.</div>
@@ -1160,27 +1256,98 @@
         </details>
 
         <details class="settings-panel span-12" id="accrualSettingsPanel">
-          <summary><b>Leave accrual &amp; ePayroll baselines</b><span class="settings-summary" id="accrualSummary"></span></summary>
+          <summary><b>Leave accrual, rollover &amp; Wounded Warrior rules</b><span class="settings-summary" id="accrualSummary"></span></summary>
           <div class="accordion-body">
-            <div class="callout info">Enter your latest official ePayroll leave balances as the baseline for accrual projections.</div>
+            <div class="callout info">Configure your employee category, carryover cap, and optional Wounded Warrior Leave so TourClicks rolls over new USPS Leave Years automatically. To set or re-sync your current balances at any time, use <b>Sync / Check with ePayroll</b> on the Leave tab.</div>
             <div class="row">
-              <div class="field"><label for="setAlRate">AL earned per pay period</label><input id="setAlRate" step="0.01" type="number" value="6" /></div>
-              <div class="field"><label for="setSlRate">SL earned per pay period</label><input id="setSlRate" step="0.01" type="number" value="4" /></div>
-              <div class="field"><label for="setAlBonus">Year-end AL adjustment</label><input id="setAlBonus" step="0.01" type="number" value="4" /></div>
-              <div class="field"><label for="setAdvancedAl">Full-year AL advance</label><input id="setAdvancedAl" step="0.01" type="number" value="160" /></div>
+              <div class="field">
+                <label for="setAccrualMode">Employee leave accrual mode</label>
+                <select id="setAccrualMode">
+                  <option value="career-ft">Full-Time Career (upfront annual AL advance + 4h/PP SL)</option>
+                  <option value="career-pt">Part-Time Career — PTF / PTR (earn-as-you-go / prorated)</option>
+                  <option value="noncareer">Noncareer — PSE / CCA / MHA (1h per 20h · 360-day term)</option>
+                </select>
+              </div>
+              <div class="field" id="careerAlCategoryField">
+                <label for="setAlCategory">Career AL category (ELM 512.311)</label>
+                <select id="setAlCategory">
+                  <option value="4">4 hrs/PP (&lt; 3 yrs service · 104h/yr)</option>
+                  <option value="6" selected>6 hrs/PP (3–15 yrs service · 160h/yr)</option>
+                  <option value="8">8 hrs/PP (15+ yrs service · 208h/yr)</option>
+                  <option value="custom">Custom rates</option>
+                </select>
+              </div>
+              <div class="field small" id="careerCarryoverCapField">
+                <label for="setCarryoverCap">AL carryover cap (h)</label>
+                <input id="setCarryoverCap" type="number" min="0" max="2000" step="1" value="520" placeholder="520 MOU / 440 ELM" />
+              </div>
             </div>
-            <div class="row" style="margin-top:8px">
-              <div class="field"><label for="setOpeningAl">AL carryover from prior year</label><input id="setOpeningAl" step="0.01" type="number" value="0" /></div>
-              <div class="field"><label for="setOpeningSl">SL prior-year balance</label><input id="setOpeningSl" step="0.01" type="number" value="0" /></div>
-              <div class="field"><label for="setBaselineAlUsed">AL used YTD before tracking</label><input id="setBaselineAlUsed" step="0.01" type="number" value="0" /></div>
-              <div class="field"><label for="setBaselineSlUsed">SL used YTD before tracking</label><input id="setBaselineSlUsed" step="0.01" type="number" value="0" /></div>
+
+            <div class="row" id="careerLcdRow" style="margin-top:8px">
+              <div class="field small">
+                <label for="setLcdDate">Leave Computation Date (LCD · optional)</label>
+                <input id="setLcdDate" type="date" title="Enables automatic 3-year (4h->6h) and 15-year (6h->8h) step-up calculation" />
+              </div>
+              <div class="field small">
+                <label for="setLwopBaselineYtd">Prior YTD LWOP (h · optional)</label>
+                <input id="setLwopBaselineYtd" type="number" min="0" step="0.01" value="0" title="Every 80h cumulative LWOP in a Leave Year reduces Career accrual by 1 pay period" />
+              </div>
             </div>
-            <div class="row" style="margin-top:8px">
-              <div class="field"><label for="setBalanceDate">Baseline through date</label><input id="setBalanceDate" type="date" /></div>
-              <div class="field"><label for="setLeaveYearStart">Leave year start</label><input id="setLeaveYearStart" type="date" value="2026-01-10" /></div>
-              <div class="field"><label for="setLeaveYearEnd">Leave year end</label><input id="setLeaveYearEnd" type="date" value="2027-01-08" /></div>
+
+            <div class="row hidden" id="noncareerSettingsFields" style="margin-top:8px">
+              <div class="field">
+                <label for="setNoncareerBreakDate">Next 5-day Break-in-Service / Term End (optional)</label>
+                <input id="setNoncareerBreakDate" type="date" />
+              </div>
+              <div class="field small">
+                <label for="setNoncareerAdvance">Reappointment AL advance (h)</label>
+                <input id="setNoncareerAdvance" type="number" min="0" max="160" step="1" value="40" title="40h advanced upon CCA / eligible PSE reappointment; 0h for 1st term" />
+              </div>
             </div>
-            <button type="button" class="btn" id="saveAccrual" style="margin-top:10px">Save accrual settings</button>
+
+            <div style="margin-top:10px">
+              <label class="inline-check">
+                <input id="setWwlEnabled" type="checkbox" />
+                <span><b>Wounded Warrior Leave eligible</b> (30%+ VA service-connected disability · 104.00h credited each Leave Year, 0h carryover)</span>
+              </label>
+              <div class="row hidden" id="wwlSettingsFields" style="margin-top:6px">
+                <div class="field small">
+                  <label for="setWwlAllotment">Annual WWL allotment (h)</label>
+                  <input id="setWwlAllotment" type="number" min="0" max="208" step="0.01" value="104" />
+                </div>
+                <div class="field small">
+                  <label for="setWwlBaselineUsed">WWL used before checkpoint (h)</label>
+                  <input id="setWwlBaselineUsed" type="number" min="0" max="208" step="0.01" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <details class="collapsible-box" style="margin-top:10px">
+              <summary>
+                <span>Advanced per-PP rates &amp; manual Jan-1 baseline fields</span>
+                <span class="settings-summary">Optional manual override</span>
+              </summary>
+              <div class="accordion-body">
+                <div class="row">
+                  <div class="field"><label for="setAlRate">AL earned per pay period</label><input id="setAlRate" step="0.01" type="number" value="6" /></div>
+                  <div class="field"><label for="setSlRate">SL earned per pay period</label><input id="setSlRate" step="0.01" type="number" value="4" /></div>
+                  <div class="field"><label for="setAlBonus">Year-end AL adjustment</label><input id="setAlBonus" step="0.01" type="number" value="4" /></div>
+                  <div class="field"><label for="setAdvancedAl">Full-year AL advance</label><input id="setAdvancedAl" step="0.01" type="number" value="160" /></div>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <div class="field"><label for="setOpeningAl">AL carryover from prior year</label><input id="setOpeningAl" step="0.01" type="number" value="0" /></div>
+                  <div class="field"><label for="setOpeningSl">SL prior-year balance</label><input id="setOpeningSl" step="0.01" type="number" value="0" /></div>
+                  <div class="field"><label for="setBaselineAlUsed">AL used YTD before tracking</label><input id="setBaselineAlUsed" step="0.01" type="number" value="0" /></div>
+                  <div class="field"><label for="setBaselineSlUsed">SL used YTD before tracking</label><input id="setBaselineSlUsed" step="0.01" type="number" value="0" /></div>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <div class="field"><label for="setBalanceDate">Baseline through date</label><input id="setBalanceDate" type="date" /></div>
+                  <div class="field"><label for="setLeaveYearStart">Leave year start</label><input id="setLeaveYearStart" type="date" value="2026-01-10" /></div>
+                  <div class="field"><label for="setLeaveYearEnd">Leave year end</label><input id="setLeaveYearEnd" type="date" value="2027-01-08" /></div>
+                </div>
+              </div>
+            </details>
+            <button type="button" class="btn" id="saveAccrual" style="margin-top:10px">Save accrual &amp; rollover rules</button>
           </div>
         </details>
 
@@ -1348,6 +1515,68 @@
                   <div class="smalltext muted">Ausuba3D@gmail.com</div>
                 </div>
               </a>
+            </div>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12" id="aboutSettingsPanel">
+          <summary><b>About TourClicks</b><span class="settings-summary tabular" id="aboutVersionSummary">v2.2.0 · Pure PWA</span></summary>
+          <div class="accordion-body">
+            <div class="about-hero-box">
+              <img alt="TourClicks app icon" class="about-hero-icon" src="icons/tourclicks-icon.png" />
+              <div class="about-hero-copy">
+                <div class="about-hero-title">TourClicks <span class="tag tabular" id="aboutBadgeVersion">v2.2.0</span></div>
+                <div class="smalltext muted">Your tour. Your time. · Privacy-first USPS Timecard, Hundredths, Leave, FMLA &amp; Fillable Forms PWA</div>
+                <div class="about-hero-badges">
+                  <span class="tag status-work">100% Local-First</span>
+                  <span class="tag">Zero Cloud · Zero Telemetry</span>
+                  <span class="tag">Offline WebAPK Ready</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="about-meta-grid">
+              <div class="about-meta-card">
+                <span>Version &amp; Build</span>
+                <b class="tabular" id="aboutAppVersion">TourClicks v2.2.0 · Pure PWA</b>
+              </div>
+              <div class="about-meta-card">
+                <span>Local Database &amp; Schema</span>
+                <b class="tabular" id="aboutDbSchema">IndexedDB (janus-timebook-db · Schema v8)</b>
+              </div>
+              <div class="about-meta-card">
+                <span>Offline &amp; Storage Status</span>
+                <b id="aboutOfflineStatus">Checking offline cache &amp; durable storage…</b>
+              </div>
+              <div class="about-meta-card">
+                <span>Records Stored on This Device</span>
+                <b class="tabular" id="aboutLocalStats">0 days · 0 leave · 0 notes</b>
+              </div>
+              <div class="about-meta-card">
+                <span>Active Display &amp; Backup</span>
+                <b id="aboutInterfaceStatus">Simple view · USPS 100s</b>
+              </div>
+              <div class="about-meta-card">
+                <span>Creator &amp; Open Source</span>
+                <b>Ausuba3D · <a href="https://github.com/Ausuba3D/TourClicks" target="_blank" rel="noopener" style="color:var(--primary-text)">GitHub</a></b>
+              </div>
+            </div>
+
+            <h3 style="margin:14px 0 7px;font-size:13.5px">Built-in postal rules, forms &amp; verification engines</h3>
+            <ul class="about-feature-list">
+              <li><b>USPS Time &amp; Overtime Engine:</b> Exact <code>0.01 hr = 36s</code> hundredths math, Postal Week (<code>Sat–Fri</code>) <code>40h</code> Overtime &amp; <code>56h</code> Penalty Overtime progress, December POT exclusion window, Night Differential (<code>18:00–06:00</code>), and Tour 1 cross-midnight USPS Service-Day targeting.</li>
+              <li><b>Holidays, Leave Rollover &amp; Wounded Warrior:</b> <code>ELM 434.411</code> schedule-aware Designated Holidays (<code>Code 58</code> Paid Holiday Leave, <code>Code 57</code> Holiday Work, <code>Code 28 / 106</code> AL Leave Exchange), deterministic <code>ELM 512.12</code> multi-year Leave Year rollover, <code>80h</code> LWOP accrual reduction tracking, Wounded Warrior Leave (<code>MI EL-510</code>, <code>104h/yr</code>), and Verified ePayroll Checkpoint &amp; Discrepancy Detective.</li>
+              <li><b>Client-Side Vector PDFs &amp; On-Device OCR:</b> Authentic 2-page fillable <b>PS Form 1260 (March 1993)</b>, live-previewed <b>PS Form 3971</b> PDF generator, privacy-redacted Union/Steward PDF &amp; CSV reports, and 100% in-browser WebAssembly OCR for LiteBlue Virtual Timecard &amp; ePayroll verification.</li>
+            </ul>
+
+            <div class="callout info" style="margin-top:12px;margin-bottom:0">
+              <b>Privacy &amp; Independence Notice:</b> All timecard punches, leave entries, FMLA cases, timeline photos, and OCR comparisons stay strictly inside your browser's local storage on this device — nothing is ever transmitted to any external server. TourClicks is independent personal recordkeeping software created by <b>Ausuba3D</b> (Copyright © 2026 Ausuba3D) and is not affiliated with, sponsored by, or endorsed by the United States Postal Service (USPS) or any labor union. Always verify official pay and leave balances against LiteBlue Virtual Timecard, ePayroll, and official USPS forms.
+            </div>
+
+            <div class="row" style="margin-top:12px">
+              <button type="button" class="btn small" id="aboutExportBackupBtn">Download JSON backup</button>
+              <button type="button" class="btn small secondary" id="aboutOpenSupportBtn">Support &amp; links</button>
+              <button type="button" class="btn small outline" id="aboutReportBugBtn">Report a bug</button>
             </div>
           </div>
         </details>
@@ -1614,7 +1843,7 @@
     <div class="dialog-body" style="display:grid;gap:10px">
       <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:280px;width:100%;height:auto;border-radius:12px;border:1px solid var(--border)" />
       <div>
-        <b>TourClicks v2.1.0 — Pure PWA</b>
+        <b>TourClicks v2.2.0 — Pure PWA</b>
         <div class="smalltext muted">Independent personal recordkeeping software by Ausuba3D. 100% free, local-first, and offline — not affiliated with or endorsed by USPS or any labor union.</div>
       </div>
       <a class="btn coffee-cta-btn" href="https://buymeacoffee.com/Ausuba3D" target="_blank" rel="noopener">
@@ -1635,6 +1864,7 @@
           <span>Bug report</span>
         </button>
       </div>
+      <button type="button" class="btn small secondary" id="openAboutPanelBtn" style="width:100%">Full About &amp; App Info (v2.2.0 · Storage &amp; Rules)</button>
       <div class="alert"><b>Protect your privacy:</b> Do not email your EIN, FMLA case number, medical records, or unredacted workplace documents.</div>
     </div>
   </dialog>

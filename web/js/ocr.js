@@ -8,6 +8,7 @@ let ocrImage = null;
 let ocrRotation = 0;
 let ocrEvidenceData = '';
 let ocrLastDifferences = [];
+let ocrLastEpayrollBalances = null;
 let tesseractLoaderPromise = null;
 
 function loadTesseractScript() {
@@ -164,6 +165,34 @@ function parseOcrReviewedText() {
 
   const status = document.getElementById('ocrStatus');
   if (status) status.textContent = 'Values extracted into fields. Review any field, then tap Compare with TourClicks.';
+
+  // Extract ePayroll Leave Status balances (Available AL / Current SL / WWL) if present in screenshot text
+  const availAl = ocrMatchUsps(clean, [
+    'ANNUAL\\s*LEAVE[^\\n]{0,60}AVAIL(?:ABLE)?(?:\\s*BAL(?:ANCE)?)?',
+    'AVAIL(?:ABLE)?\\s*(?:ANNUAL\\s*LEAVE|AL)(?:\\s*BAL(?:ANCE)?)?'
+  ], 'number');
+  const curSl = ocrMatchUsps(clean, [
+    'SICK\\s*LEAVE[^\\n]{0,60}(?:CURRENT|AVAIL(?:ABLE)?)(?:\\s*BAL(?:ANCE)?)?',
+    '(?:CURRENT|AVAIL(?:ABLE)?)\\s*(?:SICK\\s*LEAVE|SL)(?:\\s*BAL(?:ANCE)?)?'
+  ], 'number');
+  const curWwl = ocrMatchUsps(clean, [
+    'WOUNDED\\s*WARRIOR(?:S)?(?:\\s*LEAVE)?[^\\n]{0,60}(?:CURRENT|AVAIL(?:ABLE)?)(?:\\s*BAL(?:ANCE)?)?'
+  ], 'number');
+  const syncBtn = document.getElementById('sendOcrToLeaveSyncBtn');
+  if (availAl != null || curSl != null || curWwl != null) {
+    ocrLastEpayrollBalances = { date: values.date, al: availAl, sl: curSl, wwl: curWwl };
+    if (syncBtn) {
+      const parts = [];
+      if (availAl != null) parts.push(`AL ${Number(availAl).toFixed(2)}h`);
+      if (curSl != null) parts.push(`SL ${Number(curSl).toFixed(2)}h`);
+      syncBtn.textContent = `Send to Leave Sync (${parts.join(' / ') || 'WWL'})`;
+      syncBtn.classList.remove('hidden');
+    }
+  } else {
+    ocrLastEpayrollBalances = null;
+    syncBtn?.classList.add('hidden');
+  }
+
   return values;
 }
 

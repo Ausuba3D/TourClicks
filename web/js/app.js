@@ -74,6 +74,9 @@ function switchView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === id));
   document.querySelectorAll('#nav .nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === id));
   document.getElementById('settingsNavBtn')?.classList.toggle('active', id === 'settings');
+  document.getElementById('headerMenuTrigger')?.classList.toggle('active', id === 'settings');
+  const hdrMenu = document.getElementById('headerQuickMenu');
+  if (hdrMenu?.open) hdrMenu.open = false;
   window.scrollTo({ top: 0, behavior: 'instant' });
 
   if (id === 'today') renderToday();
@@ -786,49 +789,49 @@ function computeSmartLunchOffset(day = getDay(activeDate()), calc = null) {
   return { baseLunch, lateMin, offsetMin };
 }
 
+function normalizeLunchPresetKey(p) {
+  return (p === '30' || p === '60') ? p : 'custom';
+}
+
 function syncLunchOffsetDefault(day = getDay(activeDate()), calc = null) {
   const timer = state.timers.lunch || (state.timers.lunch = { ...TIMER_DEFAULTS.lunch });
+  if (timer.preset === 'offset') timer.preset = 'custom';
   const { lateMin, offsetMin } = computeSmartLunchOffset(day, calc);
-  const offsetBtn = document.getElementById('lunchOffsetPresetBtn');
   const customInput = document.getElementById('lunchCustomMinutes');
   const isIdle = !timer.active && Number(timer.accumulatedMs || 0) === 0;
 
+  if (customInput && !customInput.dataset.userEdited && document.activeElement !== customInput) {
+    customInput.value = offsetMin;
+  }
+
   if (isIdle && !timer.userPickedPreset) {
     if (lateMin > 0) {
-      timer.preset = 'offset';
+      timer.preset = 'custom';
       timer.durationMinutes = offsetMin;
     } else if (!timer.durationMinutes) {
       timer.preset = '30';
       timer.durationMinutes = 30;
     }
-  } else if (isIdle && timer.preset === 'offset' && customInput && !customInput.dataset.userEdited && lateMin > 0) {
+  } else if (isIdle && normalizeLunchPresetKey(timer.preset) === 'custom' && customInput && !customInput.dataset.userEdited) {
     timer.durationMinutes = offsetMin;
-  }
-
-  const shownOffset = (customInput && customInput.dataset.userEdited)
-    ? Math.max(1, Number(customInput.value || timer.durationMinutes || offsetMin))
-    : offsetMin;
-  if (offsetBtn) {
-    offsetBtn.textContent = lateMin > 0
-      ? `Late offset (${offsetMin}m)`
-      : `Custom (${shownOffset}m)`;
-  }
-  if (customInput && document.activeElement !== customInput) {
-    customInput.value = Math.max(1, Number(timer.durationMinutes || 30));
   }
 }
 
-function setLunchDurationMinutes(minutes, preset = 'offset', manualInput = false) {
+function setLunchDurationMinutes(minutes, preset = 'custom', manualInput = false) {
   const timer = state.timers.lunch || (state.timers.lunch = { ...TIMER_DEFAULTS.lunch });
   const mins = Math.max(1, Math.min(180, Math.round(Number(minutes) || 30)));
+  const normPreset = normalizeLunchPresetKey(preset);
   timer.durationMinutes = mins;
-  timer.preset = preset;
+  timer.preset = normPreset;
   timer.userPickedPreset = true;
   const customInput = document.getElementById('lunchCustomMinutes');
   if (customInput) {
-    if (manualInput) customInput.dataset.userEdited = '1';
-    else delete customInput.dataset.userEdited;
-    customInput.value = mins;
+    if (manualInput) {
+      customInput.dataset.userEdited = '1';
+      customInput.value = mins;
+    } else if (normPreset === 'custom' && !customInput.dataset.userEdited) {
+      customInput.value = mins;
+    }
   }
   if (!timer.active) {
     timer.accumulatedMs = 0;
@@ -926,8 +929,9 @@ function renderTimers() {
     startBtn.disabled = Boolean(timer.active);
   }
 
+  const activeLunchPreset = normalizeLunchPresetKey(timer.preset || '30');
   document.querySelectorAll('#lunchPresetBar [data-lunch-preset]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.lunchPreset === (timer.preset || '30'));
+    btn.classList.toggle('active', btn.dataset.lunchPreset === activeLunchPreset);
   });
 
   // Compute Target In-Lunch (IL) Ring Time from Out-Lunch punch or active timer
@@ -960,10 +964,7 @@ function renderTimers() {
     } else if (elapsed > 0) {
       status.textContent = `Paused · ${countdownFormatMs(remainingMs)} remaining`;
     } else {
-      const { lateMin } = computeSmartLunchOffset(day || getDay(activeDate()));
-      status.textContent = (timer.preset === 'offset' && lateMin > 0)
-        ? `Ready · ${durationMin} min (auto-adjusted for ${lateMin}m late BT)`
-        : `Ready · ${durationMin} min`;
+      status.textContent = `Ready · ${durationMin} min`;
     }
   }
 
@@ -1045,21 +1046,21 @@ function renderRetirementCountdown(rebuildDom = false) {
           ? `<div class="callout info" style="margin:0"><b>Congratulations!</b> Your target retirement date (${escHtml(ret.targetDate)}) has arrived!</div>`
           : `
             <div class="retirement-clock-grid tabular">
-              <div class="ret-unit"><strong class="mono" data-ret-val="years">0</strong><span>Years</span></div>
-              <div class="ret-unit"><strong class="mono" data-ret-val="months">0</strong><span>Months</span></div>
-              <div class="ret-unit"><strong class="mono" data-ret-val="days">0</strong><span>Days</span></div>
-              <div class="ret-unit"><strong class="mono" data-ret-val="hours">00</strong><span>Hours</span></div>
-              <div class="ret-unit"><strong class="mono" data-ret-val="minutes">00</strong><span>Minutes</span></div>
-              <div class="ret-unit"><strong class="mono" data-ret-val="seconds">00</strong><span>Seconds</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="years">${ret.years}</strong><span>Years</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="months">${ret.months}</strong><span>Months</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="days">${ret.days}</strong><span>Days</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="hours">${pad(ret.hours)}</strong><span>Hours</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="minutes">${pad(ret.minutes)}</strong><span>Minutes</span></div>
+              <div class="ret-unit"><strong class="mono" data-ret-val="seconds">${pad(ret.seconds)}</strong><span>Seconds</span></div>
             </div>
             <div class="retirement-postal-pills tabular">
               <div class="ret-postal-pill">
                 <span class="muted">Scheduled workdays (excl. N/S &amp; holidays)</span>
-                <b class="mono" data-ret-val="workdays">0</b>
+                <b class="mono" data-ret-val="workdays">${ret.workdays.toLocaleString()} tours</b>
               </div>
               <div class="ret-postal-pill">
                 <span class="muted">USPS Pay Periods remaining</span>
-                <b class="mono" data-ret-val="pp">0.0</b>
+                <b class="mono" data-ret-val="pp">${ret.payPeriods.toFixed(1)} PP</b>
               </div>
             </div>
           `
@@ -1674,6 +1675,7 @@ function syncOfficialLeaveCode(resetManual = false) {
       ? `Custom override (official: ${resolved.code || '--'} — ${resolved.label})`
       : `${resolved.label} · editable`;
   }
+  document.getElementById('wwlForm5980Hint')?.classList.toggle('hidden', charge !== 'wounded-warrior');
 }
 
 function updatePartialStatus() {
@@ -1880,9 +1882,16 @@ function prospectiveLeaveWarning(newRecords) {
   const summary = computeLeaveSummary(last);
   const newAl = newRecords.filter(l => leaveCharge(l) === 'annual').reduce((s, l) => s + Number(l.hours || 0), 0);
   const newSl = newRecords.filter(l => leaveCharge(l) === 'sick').reduce((s, l) => s + Number(l.hours || 0), 0);
+  const newWwl = newRecords.filter(l => leaveCharge(l) === 'wounded-warrior').reduce((s, l) => s + Number(l.hours || 0), 0);
   const alAfter = summary.alAvailable - newAl;
   const slAfter = summary.slBalance - newSl;
-  return { alAfter, slAfter, negative: alAfter < 0 || slAfter < 0 };
+  const wwlAfter = summary.wwlEnabled ? (summary.wwlAvailable - newWwl) : 0;
+  return {
+    alAfter,
+    slAfter,
+    wwlAfter,
+    negative: (newAl > 0 && alAfter < 0) || (newSl > 0 && slAfter < 0) || (summary.wwlEnabled && newWwl > 0 && wwlAfter < 0)
+  };
 }
 
 function saveLeaveRequest() {
@@ -1929,7 +1938,8 @@ function saveLeaveRequest() {
   }
 
   const warn = prospectiveLeaveWarning(records);
-  if (warn.negative && !confirm(`This request projects a negative leave balance (AL: ${warn.alAfter.toFixed(2)}, SL: ${warn.slAfter.toFixed(2)}). Save anyway?`)) {
+  const wwlWarnPart = state.settings?.leavePolicy?.wwlEnabled ? `, WWL: ${warn.wwlAfter.toFixed(2)}` : '';
+  if (warn.negative && !confirm(`This request projects a negative leave balance (AL: ${warn.alAfter.toFixed(2)}, SL: ${warn.slAfter.toFixed(2)}${wwlWarnPart}). Save anyway?`)) {
     return;
   }
 
@@ -2524,6 +2534,195 @@ async function export3971Pdf(mode = 'download') {
   }
 }
 
+function defaultLastEndedPpFriday() {
+  const today = todayIso();
+  const pp = payPeriodFor(today);
+  return pp.periodEnd <= today ? pp.periodEnd : addDaysIso(pp.periodStart, -1);
+}
+
+function openEpayrollSyncDrawer(prefill = null) {
+  const drawer = document.getElementById('epayrollSyncDrawer');
+  if (!drawer) return;
+  drawer.classList.remove('hidden');
+  const lp = state.settings?.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  const cp = state.settings?.leaveCheckpoint || LEAVE_CHECKPOINT_DEFAULTS;
+  document.getElementById('syncEpayrollWwlField')?.classList.toggle('hidden', !lp.wwlEnabled);
+  document.getElementById('syncEpayrollSlField')?.classList.toggle('hidden', lp.accrualMode === 'noncareer');
+
+  const dateEl = document.getElementById('syncEpayrollDate');
+  if (dateEl) dateEl.value = prefill?.date || (cp.active && cp.asOfDate ? cp.asOfDate : defaultLastEndedPpFriday());
+  const expected = computeLeaveSummary(dateEl.value || todayIso());
+
+  const alEl = document.getElementById('syncEpayrollAl');
+  const slEl = document.getElementById('syncEpayrollSl');
+  const wwlEl = document.getElementById('syncEpayrollWwl');
+  const lwopEl = document.getElementById('syncEpayrollLwop');
+  if (alEl) alEl.value = prefill?.al != null ? Number(prefill.al).toFixed(2) : expected.alAvailable.toFixed(2);
+  if (slEl) slEl.value = prefill?.sl != null ? Number(prefill.sl).toFixed(2) : expected.slBalance.toFixed(2);
+  if (wwlEl && lp.wwlEnabled) wwlEl.value = prefill?.wwl != null ? Number(prefill.wwl).toFixed(2) : expected.wwlAvailable.toFixed(2);
+  if (lwopEl) lwopEl.value = expected.lwopYtd > 0 ? expected.lwopYtd.toFixed(2) : '';
+
+  renderEpayrollSyncHistory();
+  if (prefill) {
+    runEpayrollDiscrepancyCheck();
+  } else {
+    document.getElementById('epayrollSyncResult').innerHTML = '';
+  }
+  drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderEpayrollSyncHistory() {
+  const wrap = document.getElementById('epayrollSyncHistoryWrap');
+  if (!wrap) return;
+  const hist = state.leaveSyncHistory || [];
+  if (!hist.length) {
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.innerHTML = `
+    <details class="collapsible-box">
+      <summary>
+        <span>Recent ePayroll checkpoints (${hist.length})</span>
+        <span class="settings-summary tabular">${escHtml(hist[0].asOfDate)}</span>
+      </summary>
+      <div class="accordion-body">
+        <div style="display:grid;gap:6px">
+          ${hist.slice(0, 6).map(item => {
+            const dAl = Math.abs(item.alDiff || 0) >= 0.02 ? ` (ΔAL ${item.alDiff > 0 ? '+' : ''}${Number(item.alDiff).toFixed(2)}h)` : '';
+            const dSl = Math.abs(item.slDiff || 0) >= 0.02 ? ` (ΔSL ${item.slDiff > 0 ? '+' : ''}${Number(item.slDiff).toFixed(2)}h)` : '';
+            return `<div class="smalltext tabular" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)">
+              <b>${escHtml(item.asOfDate)}</b> (${escHtml(item.ppKey)}) · AL <b>${Number(item.availableAl).toFixed(2)}h</b>${escHtml(dAl)} · SL <b>${Number(item.currentSl).toFixed(2)}h</b>${escHtml(dSl)}
+              ${item.note ? `<div class="muted">${escHtml(item.note)}</div>` : ''}
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function readEpayrollDrawerValues() {
+  const asOfDate = document.getElementById('syncEpayrollDate')?.value || defaultLastEndedPpFriday();
+  const alRaw = document.getElementById('syncEpayrollAl')?.value.trim();
+  const slRaw = document.getElementById('syncEpayrollSl')?.value.trim();
+  const wwlRaw = document.getElementById('syncEpayrollWwl')?.value.trim();
+  const lwopRaw = document.getElementById('syncEpayrollLwop')?.value.trim();
+  return {
+    asOfDate,
+    epayrollAl: alRaw === '' ? null : Number(alRaw),
+    epayrollSl: slRaw === '' ? null : Number(slRaw),
+    epayrollWwl: wwlRaw === '' ? null : Number(wwlRaw),
+    lwopYtd: lwopRaw === '' ? null : Number(lwopRaw)
+  };
+}
+
+function runEpayrollDiscrepancyCheck() {
+  const vals = readEpayrollDrawerValues();
+  if (vals.epayrollAl == null && vals.epayrollSl == null) {
+    showToast('Enter Available AL or Current SL from your ePayroll stub.', 'warn');
+    return;
+  }
+  const res = analyzeEpayrollSync(vals);
+  const host = document.getElementById('epayrollSyncResult');
+  if (!host) return;
+
+  if (!res.hasMismatch) {
+    host.innerHTML = `
+      <div class="sync-diff-box match">
+        <b>Exact Match ✓ (${escHtml(res.asOfDate)} · PP${pad(res.pp.pp)}-W${res.pp.week})</b>
+        <div class="smalltext" style="margin-top:3px">TourClicks matches your ePayroll stub (Available AL <b>${res.stubAl.toFixed(2)}h</b>, Current SL <b>${res.stubSl.toFixed(2)}h</b>${res.expected.wwlEnabled ? `, WWL <b>${res.stubWwl.toFixed(2)}h</b>` : ''}).</div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn small" data-sync-confirm-fresh="exact">Save Verified Checkpoint ✓</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const fmtDelta = n => (n > 0 ? `+${n.toFixed(2)}h` : `${n.toFixed(2)}h`);
+  const suspectHtml = res.suspectDays.length
+    ? `
+      <div style="margin-top:8px">
+        <b>Unlogged scheduled workdays found (tap to fill missing leave):</b>
+        <div class="suspect-days-row">
+          ${res.suspectDays.map(sd => `<button type="button" class="preset-chip" data-fill-suspect-date="${escHtml(sd.date)}" data-fill-suspect-hours="${sd.scheduledHours}">${escHtml(sd.weekday)} ${escHtml(sd.date)} (${sd.scheduledHours}h)</button>`).join('')}
+        </div>
+      </div>
+    `
+    : '';
+
+  host.innerHTML = `
+    <div class="sync-diff-box">
+      <b>Discrepancy Flagged vs. TourClicks (${escHtml(res.asOfDate)} · PP${pad(res.pp.pp)}-W${res.pp.week})</b>
+      <div class="smalltext tabular" style="margin-top:4px">
+        <b>AL:</b> TourClicks ${res.expected.alAvailable.toFixed(2)}h vs. Stub <b>${res.stubAl.toFixed(2)}h</b> (<b>${fmtDelta(res.alDiff)}</b>) &nbsp;·&nbsp;
+        <b>SL:</b> TourClicks ${res.expected.slBalance.toFixed(2)}h vs. Stub <b>${res.stubSl.toFixed(2)}h</b> (<b>${fmtDelta(res.slDiff)}</b>)
+        ${res.expected.wwlEnabled ? ` &nbsp;·&nbsp; <b>WWL:</b> ${res.expected.wwlAvailable.toFixed(2)}h vs. <b>${res.stubWwl.toFixed(2)}h</b> (<b>${fmtDelta(res.wwlDiff)}</b>)` : ''}
+      </div>
+      <ul style="margin:6px 0 0 18px;padding:0;font-size:12px">
+        ${res.reasons.map(r => `<li>${escHtml(r)}</li>`).join('')}
+      </ul>
+      ${suspectHtml}
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn small" data-sync-confirm-fresh="resync">I missed logging leave — Sync &amp; Start Fresh (${res.stubAl.toFixed(2)}h AL)</button>
+        <button type="button" class="btn small secondary" data-sync-flag-dispute="1">Manager / TACS error — Flag Timeline Dispute</button>
+      </div>
+    </div>
+  `;
+}
+
+function commitEpayrollSyncFromDrawer(notePrefix = 'Synced to ePayroll stub') {
+  const vals = readEpayrollDrawerValues();
+  if (vals.epayrollAl == null && vals.epayrollSl == null) {
+    showToast('Enter Available AL or Current SL from your ePayroll stub.', 'warn');
+    return;
+  }
+  const cp = applyEpayrollCheckpoint({
+    asOfDate: vals.asOfDate,
+    availableAl: vals.epayrollAl,
+    currentSl: vals.epayrollSl,
+    availableWwl: vals.epayrollWwl,
+    lwopYtd: vals.lwopYtd,
+    note: notePrefix
+  });
+  queueSave();
+  document.getElementById('epayrollSyncDrawer')?.classList.add('hidden');
+  renderLeave();
+  renderSettings();
+  showToast(`Synced leave balances to ePayroll checkpoint (${cp.asOfDate}).`, 'good');
+}
+
+function flagEpayrollDisputeToTimeline() {
+  const vals = readEpayrollDrawerValues();
+  const res = analyzeEpayrollSync(vals);
+  const fmtDelta = n => (n > 0 ? `+${n.toFixed(2)}h` : `${n.toFixed(2)}h`);
+  const text = `ePayroll Leave Discrepancy (${res.pp.key}, ending ${res.asOfDate}): ePayroll stub shows Available AL ${res.stubAl.toFixed(2)}h / SL ${res.stubSl.toFixed(2)}h vs. TourClicks expected AL ${res.expected.alAvailable.toFixed(2)}h / SL ${res.expected.slBalance.toFixed(2)}h (Delta: AL ${fmtDelta(res.alDiff)}, SL ${fmtDelta(res.slDiff)}). Verify TACS clock rings, Code 28/58 holiday entries, and PS Form 3971s.`;
+  state.entries.push({
+    id: uid(),
+    date: res.asOfDate,
+    time: nowTime(),
+    type: 'Leave request',
+    text,
+    images: [],
+    createdAt: new Date().toISOString()
+  });
+  queueSave();
+  renderCalendar();
+  renderTimeline(activeDate());
+  showToast(`Logged ePayroll discrepancy dispute on Timeline (${res.asOfDate}) — kept your TourClicks balance.`, 'warn', 4500);
+}
+
+function syncAccrualSettingsVisibility() {
+  const mode = document.getElementById('setAccrualMode')?.value || 'career-ft';
+  const isNoncareer = mode === 'noncareer';
+  document.getElementById('careerAlCategoryField')?.classList.toggle('hidden', isNoncareer);
+  document.getElementById('careerCarryoverCapField')?.classList.toggle('hidden', isNoncareer);
+  document.getElementById('careerLcdRow')?.classList.toggle('hidden', isNoncareer);
+  document.getElementById('noncareerSettingsFields')?.classList.toggle('hidden', !isNoncareer);
+  const wwlChecked = Boolean(document.getElementById('setWwlEnabled')?.checked);
+  document.getElementById('wwlSettingsFields')?.classList.toggle('hidden', !wwlChecked);
+}
+
 function renderLeave() {
   const fmlaCountEl = document.getElementById('fmlaTabCount');
   if (fmlaCountEl) fmlaCountEl.textContent = String(state.fmlaCases.length);
@@ -2587,48 +2786,113 @@ function renderLeave() {
   const current = computeLeaveSummary();
   const projectionDate = latestProjectionDate();
   const projected = computeLeaveSummary(projectionDate);
+  const ly = current.leaveYear;
+  const subEl = document.getElementById('leaveCheckpointSubtitle');
+  if (subEl) {
+    const modeTxt = current.accrualMode === 'noncareer'
+      ? 'Noncareer (1h/20h)'
+      : current.accrualMode === 'career-pt'
+        ? 'Part-Time Career'
+        : `Leave Year ${ly.year} (${ly.start} to ${ly.end} · PP ${current.periods}/${ly.totalPeriods})`;
+    const cpTxt = current.isCheckpointActive
+      ? ` · Synced stub: ${current.checkpointDate}`
+      : ' · Tap Sync / Check with ePayroll to anchor from your latest stub';
+    subEl.textContent = modeTxt + cpTxt;
+  }
+
+  // Render proactive Leave Audit Flags & New-Leave-Year Rollover Banner
+  const warnings = auditLeaveWarnings(todayIso());
+  const warnHost = document.getElementById('leaveAuditWarnings');
+  if (warnHost) {
+    warnHost.innerHTML = warnings.map(w => {
+      const cls = w.kind === 'bad' ? 'alert bad' : w.kind === 'good' ? 'alert good' : w.kind === 'info' ? 'callout info' : 'alert';
+      const actions = w.canConfirmRollover
+        ? `<div class="row" style="margin-top:7px">
+             <button type="button" class="btn small" data-confirm-ly-rollover="${w.year}">Confirm ${w.year} Rollover ✓</button>
+             <button type="button" class="btn small secondary" data-open-epayroll-sync="1">Adjust from ePayroll Stub</button>
+           </div>`
+        : w.date
+          ? `<div style="margin-top:6px"><button type="button" class="btn small secondary" data-open-holiday-date="${escHtml(w.date)}">Inspect ${escHtml(w.date)} in Today</button></div>`
+          : '';
+      return `<div class="${cls}" style="margin-bottom:8px"><b>${escHtml(w.title)}</b><div class="smalltext" style="margin-top:2px">${escHtml(w.detail)}</div>${actions}</div>`;
+    }).join('');
+  }
+
   const pr = (label, value, total = false, negative = false) =>
     `<div class="paystub-row ${total ? 'total' : ''}"><span>${label}</span><b class="${negative ? 'negative' : ''}">${Number(value || 0).toFixed(2)}</b></div>`;
 
+  const wwlTileHtml = current.wwlEnabled
+    ? `<div class="metric wwl-metric ${current.wwlAvailable < 0 ? 'negative' : ''}">
+         <span>Wounded Warrior (WWL)</span>
+         <strong class="${current.wwlAvailable < 0 ? 'negative' : ''}">${current.wwlAvailable.toFixed(2)}</strong>
+         <small class="metric-sub mono">of ${current.wwlAllotment.toFixed(0)}h · resets ${addDaysIso(ly.end, 1)}</small>
+       </div>`
+    : '';
+
+  const slTileHtml = current.accrualMode === 'noncareer'
+    ? `<div class="metric"><span>Accrual mode</span><strong>1h / 20h</strong><small class="metric-sub mono">Max 4.00h AL / PP</small></div>`
+    : `<div class="metric ${current.slBalance < 0 ? 'negative' : ''}"><span>Current SL now</span><strong class="${current.slBalance < 0 ? 'negative' : ''}">${current.slBalance.toFixed(2)}</strong></div>`;
+
+  const projSlTileHtml = current.accrualMode === 'noncareer'
+    ? ''
+    : `<div class="metric ${projected.slBalance < 0 ? 'negative' : ''}"><span>Projected SL (${projectionDate})</span><strong class="${projected.slBalance < 0 ? 'negative' : ''}">${projected.slBalance.toFixed(2)}</strong></div>`;
+
+  const wwlPanelHtml = current.wwlEnabled
+    ? `<details class="paystub-panel">
+         <summary><span>Wounded Warrior Leave (Code 86 · MI EL-510)</span><span>${current.wwlAvailable.toFixed(2)} h</span></summary>
+         <div class="paystub-rows">
+           ${pr(`${ly.year} Leave Year allotment`, current.wwlAllotment)}
+           ${pr('WWL used', current.wwlUsed)}
+           ${pr('Available WWL (0h carryover)', current.wwlAvailable, true, current.wwlAvailable < 0)}
+         </div>
+       </details>`
+    : '';
+
   document.getElementById('leaveSummary').innerHTML = `
     <div class="metric-grid" style="margin-top:0">
-      <div class="metric ${current.alAvailable < 0 ? 'negative' : ''}"><span>Available AL now</span><strong class="${current.alAvailable < 0 ? 'negative' : ''}">${current.alAvailable.toFixed(2)}</strong></div>
-      <div class="metric ${current.slBalance < 0 ? 'negative' : ''}"><span>Current SL now</span><strong class="${current.slBalance < 0 ? 'negative' : ''}">${current.slBalance.toFixed(2)}</strong></div>
+      <div class="metric ${current.alAvailable < 0 ? 'negative' : ''}"><span>Available AL now</span><strong class="${current.alAvailable < 0 ? 'negative' : ''}">${current.alAvailable.toFixed(2)}</strong>${current.isCheckpointActive ? `<small class="metric-sub mono">Earned ${current.alEarnedBalance.toFixed(2)}h</small>` : ''}</div>
+      ${slTileHtml}
+      ${wwlTileHtml}
       <div class="metric ${projected.alAvailable < 0 ? 'negative' : ''}"><span>Projected AL (${projectionDate})</span><strong class="${projected.alAvailable < 0 ? 'negative' : ''}">${projected.alAvailable.toFixed(2)}</strong></div>
-      <div class="metric ${projected.slBalance < 0 ? 'negative' : ''}"><span>Projected SL (${projectionDate})</span><strong class="${projected.slBalance < 0 ? 'negative' : ''}">${projected.slBalance.toFixed(2)}</strong></div>
+      ${projSlTileHtml}
     </div>
     <div class="paystub-panels">
       <details class="paystub-panel">
         <summary><span>Annual Leave Breakdown</span><span>${current.alAvailable.toFixed(2)} h</span></summary>
         <div class="paystub-rows">
-          ${pr('AL carried over', state.settings.openingAl)}
-          ${pr('AL earned YTD', current.alEarned)}
-          ${pr('Holiday AL credits', current.holidayCredits)}
-          ${pr('AL used YTD', current.alUsed)}
+          ${pr(current.isCheckpointActive ? `Earned AL base (${current.checkpointDate})` : 'AL carried over', current.openingAlEffective)}
+          ${pr(current.isCheckpointActive ? 'AL earned since sync' : 'AL earned YTD', current.alEarned)}
+          ${pr('Holiday AL credits (28/106)', current.holidayCredits)}
+          ${pr(current.isCheckpointActive ? 'AL used since sync' : 'AL used YTD', current.alUsed)}
+          ${current.lwopReductionHours > 0 ? pr('80h LWOP accrual reduction', -current.lwopReductionHours, false, true) : ''}
           ${pr('Earned AL balance', current.alEarnedBalance, false, current.alEarnedBalance < 0)}
-          ${pr('Advanced AL remaining', current.alAdvancedRemaining)}
+          ${pr('Unearned advance remaining', current.alAdvancedRemaining)}
           ${pr('Available AL balance', current.alAvailable, true, current.alAvailable < 0)}
         </div>
       </details>
+      ${current.accrualMode !== 'noncareer' ? `
       <details class="paystub-panel">
         <summary><span>Sick Leave &amp; FMLA Breakdown</span><span>${current.slBalance.toFixed(2)} h</span></summary>
         <div class="paystub-rows">
-          ${pr('SL prior-year balance', state.settings.openingSl)}
-          ${pr('SL earned YTD', current.slEarned)}
-          ${pr('SL used YTD', current.slUsed)}
+          ${!current.isCheckpointActive ? pr('SL prior-year balance', state.settings.openingSl) : ''}
+          ${pr(current.isCheckpointActive ? 'SL earned since sync' : 'SL earned YTD', current.slEarned)}
+          ${pr(current.isCheckpointActive ? 'SL used since sync' : 'SL used YTD', current.slUsed)}
+          ${current.dependentCareSlUsed > 0 ? pr('Dependent Care SL (80h/yr cap)', current.dependentCareSlUsed, false, current.dependentCareSlUsed > 80) : ''}
+          ${current.lwopYtd > 0 ? pr('Qualifying LWOP YTD (80h rule)', current.lwopYtd) : ''}
           ${pr('Current SL balance', current.slBalance, true, current.slBalance < 0)}
-          ${pr('FMLA hours recorded', current.fmlaUsed)}
+          ${pr('FMLA hours recorded (LY)', current.fmlaUsed)}
         </div>
-      </details>
+      </details>` : ''}
+      ${wwlPanelHtml}
     </div>
   `;
 
   const rows = [...state.leaves].sort((a, b) => b.date.localeCompare(a.date));
-  const negAl = projected.alAvailable < 0, negSl = projected.slBalance < 0;
+  const negAl = projected.alAvailable < 0, negSl = projected.slBalance < 0, negWwl = projected.wwlEnabled && projected.wwlAvailable < 0;
   document.getElementById('leaveEntries').innerHTML = rows.length
     ? `<div class="leave-entry-list">${rows.map(l => {
         const ch = leaveCharge(l);
-        const bad = (ch === 'annual' && negAl) || (ch === 'sick' && negSl);
+        const bad = (ch === 'annual' && negAl) || (ch === 'sick' && negSl) || (ch === 'wounded-warrior' && negWwl);
         const interval = l.fromTime && l.thruTime ? ` · ${formatClockShort(l.fromTime)}–${formatClockShort(l.thruTime)}` : '';
         return `
           <article class="leave-entry-card ${bad ? 'row-alert' : ''}">
@@ -3077,6 +3341,29 @@ function renderSettings() {
       : 'Off';
   }
 
+  const lp = state.settings.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  const accModeEl = document.getElementById('setAccrualMode');
+  if (accModeEl) accModeEl.value = lp.accrualMode || 'career-ft';
+  const alCatEl = document.getElementById('setAlCategory');
+  if (alCatEl) alCatEl.value = lp.alCategory || '6';
+  const capEl = document.getElementById('setCarryoverCap');
+  if (capEl) capEl.value = Number(lp.carryoverCap ?? 520);
+  const lcdEl = document.getElementById('setLcdDate');
+  if (lcdEl) lcdEl.value = lp.lcdDate || '';
+  const lwopBaseEl = document.getElementById('setLwopBaselineYtd');
+  if (lwopBaseEl) lwopBaseEl.value = Number(lp.lwopBaselineYtd || 0);
+  const ncBreakEl = document.getElementById('setNoncareerBreakDate');
+  if (ncBreakEl) ncBreakEl.value = lp.noncareerBreakDate || '';
+  const ncAdvEl = document.getElementById('setNoncareerAdvance');
+  if (ncAdvEl) ncAdvEl.value = Number(lp.noncareerReappointAdvance ?? 40);
+  const wwlEnEl = document.getElementById('setWwlEnabled');
+  if (wwlEnEl) wwlEnEl.checked = Boolean(lp.wwlEnabled);
+  const wwlAllotEl = document.getElementById('setWwlAllotment');
+  if (wwlAllotEl) wwlAllotEl.value = Number(lp.wwlAnnualAllotment ?? 104);
+  const wwlUsedEl = document.getElementById('setWwlBaselineUsed');
+  if (wwlUsedEl) wwlUsedEl.value = Number(lp.wwlBaselineUsed || 0);
+  syncAccrualSettingsVisibility();
+
   for (const [id, k] of [
     ['setAlRate', 'alRate'], ['setSlRate', 'slRate'], ['setAlBonus', 'alBonus'],
     ['setAdvancedAl', 'advancedAl'], ['setOpeningAl', 'openingAl'], ['setOpeningSl', 'openingSl'],
@@ -3084,9 +3371,10 @@ function renderSettings() {
   ]) {
     document.getElementById(id).value = state.settings[k] || 0;
   }
+  const curLy = uspsLeaveYearForDate(todayIso());
   document.getElementById('setBalanceDate').value = state.settings.balanceDate || '';
-  document.getElementById('setLeaveYearStart').value = state.settings.leaveYearStart || '';
-  document.getElementById('setLeaveYearEnd').value = state.settings.leaveYearEnd || '';
+  document.getElementById('setLeaveYearStart').value = state.settings.leaveYearStart || curLy.start;
+  document.getElementById('setLeaveYearEnd').value = state.settings.leaveYearEnd || curLy.end;
   document.getElementById('penaltyExclusionStart').value = state.settings.penaltyExclusionStart || '';
   document.getElementById('penaltyExclusionEnd').value = state.settings.penaltyExclusionEnd || '';
 
@@ -3114,7 +3402,11 @@ function renderSettings() {
   const order = [6, 0, 1, 2, 3, 4, 5], abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const activeDays = order.filter(i => !weeklyScheduleForDay(i).isNonScheduled).map(i => abbr[i]).join(', ');
   document.getElementById('scheduleSummary').textContent = activeDays || 'No regular workdays';
-  document.getElementById('accrualSummary').textContent = `AL ${state.settings.alRate}/PP · SL ${state.settings.slRate}/PP`;
+  const wwlSumTxt = lp.wwlEnabled ? ' · WWL 104h' : '';
+  const modeSumTxt = lp.accrualMode === 'noncareer'
+    ? 'Noncareer (1h/20h)'
+    : `AL ${state.settings.alRate}/PP · SL ${state.settings.slRate}/PP · Cap ${lp.carryoverCap}h`;
+  document.getElementById('accrualSummary').textContent = modeSumTxt + wwlSumTxt;
   document.getElementById('lastBackupSummary').textContent = state.settings.lastBackupAt
     ? `Last backup: ${state.settings.lastBackupAt.slice(0, 10)}`
     : 'No backup exported yet';
@@ -3130,6 +3422,70 @@ function renderSettings() {
       `).join('')}
     </table></div>
   `;
+
+  renderAboutInfo();
+}
+
+function renderAboutInfo() {
+  const verTxt = `v${TC_VERSION}`;
+  const setText = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
+  setText('aboutVersionSummary', `${verTxt} · Pure PWA`);
+  setText('aboutBadgeVersion', verTxt);
+  setText('aboutAppVersion', `TourClicks ${verTxt} · Pure Offline PWA`);
+  setText('aboutDbSchema', `IndexedDB (${DB_NAME} · Schema v${state?.settings?.schemaVersion || DEFAULT_STATE.settings.schemaVersion})`);
+
+  const dayCount = Object.values(state.days || {}).filter(d => d && (d.beginTour || d.outLunch || d.inLunch || d.endTour || d.scheduleSource === 'manual')).length;
+  const leaveCount = (state.leaves || []).length;
+  const fmlaCount = (state.fmlaCases || []).length;
+  const noteCount = (state.entries || []).length;
+  const ocrCount = (state.comparisons || []).length;
+  const extraParts = [];
+  if (fmlaCount) extraParts.push(`${fmlaCount} FMLA`);
+  if (ocrCount) extraParts.push(`${ocrCount} OCR`);
+  setText('aboutLocalStats', `${dayCount} days · ${leaveCount} leave · ${noteCount} notes${extraParts.length ? ' · ' + extraParts.join(' · ') : ''}`);
+
+  const modeLbl = getUiMode() === 'full' ? 'Full view' : 'Simple view';
+  const fmtLbl = getSimpleTimeFormat() === 'clock' ? 'AM/PM' : 'USPS 100s';
+  const themeLbl = getTheme() === 'light' ? 'Light' : 'Dark';
+  const bkpLbl = state.settings?.lastBackupAt ? `Backup ${state.settings.lastBackupAt.slice(0, 10)}` : 'No backup yet';
+  setText('aboutInterfaceStatus', `${modeLbl} · ${fmtLbl} · ${themeLbl} · ${bkpLbl}`);
+
+  const swSupported = 'serviceWorker' in navigator;
+  const offlineEl = document.getElementById('aboutOfflineStatus');
+  if (offlineEl) {
+    const swActive = Boolean(swSupported && navigator.serviceWorker.controller);
+    const baseOffline = swActive ? 'Service Worker Active' : (swSupported ? 'Service Worker Ready' : 'Local Browser Cache');
+    offlineEl.textContent = `${baseOffline} · Local IndexedDB`;
+    if (navigator.storage?.persisted) {
+      navigator.storage.persisted().then(persisted => {
+        offlineEl.textContent = `${baseOffline} · ${persisted ? 'Durable Storage Locked' : 'Standard Local Storage'}`;
+      }).catch(() => {});
+    }
+  }
+}
+
+function openAboutSection() {
+  const sup = document.getElementById('supportDialog');
+  if (sup?.open) sup.close();
+  const hdrMenu = document.getElementById('headerQuickMenu');
+  if (hdrMenu?.open) hdrMenu.open = false;
+  switchView('settings');
+  const panel = document.getElementById('aboutSettingsPanel');
+  if (panel) {
+    panel.open = true;
+    setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+  }
+}
+
+function openBugReportEmail() {
+  const subject = encodeURIComponent(`TourClicks ${TC_VERSION} PWA bug report`);
+  const body = encodeURIComponent(
+    `TourClicks version: ${TC_VERSION} (Pure PWA · Schema v${state?.settings?.schemaVersion || 8})\nBrowser: ${navigator.userAgent}\nScreen: ${document.querySelector('.view.active')?.id || 'today'}\nDate: ${activeDate()}\n\nExpected:\n\nActual:\n\n(Do not attach EIN, medical info, or unredacted workplace documents.)`
+  );
+  window.open(`mailto:${SUPPORT_DEFAULTS.email}?subject=${subject}&body=${body}`, '_blank');
 }
 
 async function exportBackupJson(mode = 'download') {
@@ -3176,14 +3532,30 @@ function openSetupWizard(force = false) {
 async function finishSetupWizard() {
   try {
     saveScheduleEditor('setup');
-    state.settings.alRate = Number(document.getElementById('setupAlRate').value || 6);
-    state.settings.slRate = Number(document.getElementById('setupSlRate').value || 4);
-    state.settings.openingAl = Number(document.getElementById('setupAvailableAl').value || 0);
-    state.settings.openingSl = Number(document.getElementById('setupCurrentSl').value || 0);
-    state.settings.baselineAlUsed = 0;
-    state.settings.baselineSlUsed = 0;
-    state.settings.advancedAl = 0;
-    state.settings.balanceDate = document.getElementById('setupBalanceDate').value || todayIso();
+    const alRate = Number(document.getElementById('setupAlRate').value || 6);
+    const slRate = Number(document.getElementById('setupSlRate').value || 4);
+    state.settings.alRate = alRate;
+    state.settings.slRate = slRate;
+    state.settings.leavePolicy = {
+      ...(state.settings.leavePolicy || LEAVE_POLICY_DEFAULTS),
+      alCategory: alRate === 4 ? '4' : alRate === 8 ? '8' : alRate === 6 ? '6' : 'custom'
+    };
+    const rawAl = document.getElementById('setupAvailableAl').value.trim();
+    const rawSl = document.getElementById('setupCurrentSl').value.trim();
+    const balDate = document.getElementById('setupBalanceDate').value || defaultLastEndedPpFriday();
+    if (rawAl !== '' || rawSl !== '') {
+      applyEpayrollCheckpoint({
+        asOfDate: balDate,
+        availableAl: Number(rawAl || 0),
+        currentSl: Number(rawSl || 0),
+        note: 'Initial setup ePayroll balance'
+      });
+    } else {
+      const ly = uspsLeaveYearForDate(todayIso());
+      state.settings.leaveYearStart = ly.start;
+      state.settings.leaveYearEnd = ly.end;
+      state.settings.balanceDate = balDate;
+    }
     state.settings.setupComplete = true;
     await saveState();
     document.getElementById('setupDialog').close();
@@ -3311,11 +3683,45 @@ function bindEvents() {
   document.getElementById('setUiModeSelect')?.addEventListener('change', e => {
     handleUiModeChange(e.target.value);
   });
+  document.querySelectorAll('[data-menu-ui-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      handleUiModeChange(btn.dataset.menuUiMode);
+      const hdrMenu = document.getElementById('headerQuickMenu');
+      if (hdrMenu?.open) hdrMenu.open = false;
+    });
+  });
 
   document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
     const next = getTheme() === 'dark' ? 'light' : 'dark';
     applyTheme(next);
+    renderAboutInfo();
+    const hdrMenu = document.getElementById('headerQuickMenu');
+    if (hdrMenu?.open) hdrMenu.open = false;
     showToast(next === 'light' ? 'Postal Cobalt (Light) enabled' : 'Carbon & Sky (Dark) enabled', 'info', 2000);
+  });
+  document.getElementById('openAboutMenuBtn')?.addEventListener('click', openAboutSection);
+  document.getElementById('openAboutPanelBtn')?.addEventListener('click', openAboutSection);
+  document.getElementById('aboutExportBackupBtn')?.addEventListener('click', () => exportBackupJson('download'));
+  document.getElementById('aboutOpenSupportBtn')?.addEventListener('click', () => {
+    const supPanel = document.getElementById('supportSettingsPanel');
+    if (supPanel) {
+      supPanel.open = true;
+      supPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  document.getElementById('aboutReportBugBtn')?.addEventListener('click', openBugReportEmail);
+
+  document.addEventListener('click', e => {
+    const hdrMenu = document.getElementById('headerQuickMenu');
+    if (hdrMenu?.open && !hdrMenu.contains(e.target)) {
+      hdrMenu.open = false;
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const hdrMenu = document.getElementById('headerQuickMenu');
+      if (hdrMenu?.open) hdrMenu.open = false;
+    }
   });
   document.getElementById('headerTimerPill')?.addEventListener('click', () => {
     switchView('today');
@@ -3492,14 +3898,17 @@ function bindEvents() {
     if (preset === '30') setLunchDurationMinutes(30, '30', false);
     else if (preset === '60') setLunchDurationMinutes(60, '60', false);
     else {
-      const { offsetMin } = computeSmartLunchOffset();
-      setLunchDurationMinutes(offsetMin, 'offset', false);
+      const customEl = document.getElementById('lunchCustomMinutes');
+      const customMins = (customEl && Number(customEl.value) >= 1)
+        ? Number(customEl.value)
+        : computeSmartLunchOffset().offsetMin;
+      setLunchDurationMinutes(customMins, 'custom', Boolean(customEl?.dataset.userEdited));
     }
   });
   document.getElementById('lunchCustomMinutes')?.addEventListener('input', e => {
     const v = Number(e.target.value);
     if (v >= 1 && v <= 180) {
-      setLunchDurationMinutes(v, 'offset', true);
+      setLunchDurationMinutes(v, 'custom', true);
     }
   });
   document.getElementById('enableLunchAlertBtn')?.addEventListener('click', async () => {
@@ -3964,6 +4373,70 @@ function bindEvents() {
   });
 
   document.getElementById('leave').addEventListener('click', e => {
+    if (e.target.closest('#toggleEpayrollSyncBtn') || e.target.closest('[data-open-epayroll-sync]')) {
+      const drawer = document.getElementById('epayrollSyncDrawer');
+      if (drawer?.classList.contains('hidden')) openEpayrollSyncDrawer();
+      else drawer?.classList.add('hidden');
+      return;
+    }
+    if (e.target.closest('#closeEpayrollSyncBtn')) {
+      document.getElementById('epayrollSyncDrawer')?.classList.add('hidden');
+      return;
+    }
+    const syncDateChip = e.target.closest('[data-sync-date-preset]');
+    if (syncDateChip) {
+      const p = syncDateChip.dataset.syncDatePreset;
+      const curPp = payPeriodFor(todayIso());
+      const dt = p === 'this-pp' ? curPp.periodEnd : p === 'today' ? todayIso() : defaultLastEndedPpFriday();
+      document.getElementById('syncEpayrollDate').value = dt;
+      return;
+    }
+    if (e.target.closest('#runEpayrollCheckBtn')) {
+      runEpayrollDiscrepancyCheck();
+      return;
+    }
+    if (e.target.closest('#quickApplyEpayrollSyncBtn') || e.target.closest('[data-sync-confirm-fresh]')) {
+      commitEpayrollSyncFromDrawer('Synced & anchored to ePayroll stub');
+      return;
+    }
+    if (e.target.closest('[data-sync-flag-dispute]')) {
+      flagEpayrollDisputeToTimeline();
+      return;
+    }
+    const fillSuspect = e.target.closest('[data-fill-suspect-date]');
+    if (fillSuspect) {
+      const dt = fillSuspect.dataset.fillSuspectDate;
+      const hrs = Number(fillSuspect.dataset.fillSuspectHours || 8);
+      document.getElementById('epayrollSyncDrawer')?.classList.add('hidden');
+      switchLeaveTab('request');
+      setLeaveDurationMode('full');
+      document.getElementById('leaveStart').value = dt;
+      document.getElementById('leaveEnd').value = dt;
+      document.getElementById('leaveDailyHours').value = hrs;
+      buildLeavePreview();
+      document.getElementById('leaveStart')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(`Loaded ${dt} into Leave Request — choose leave type & tap Save.`, 'info');
+      return;
+    }
+    const confirmRoll = e.target.closest('[data-confirm-ly-rollover]');
+    if (confirmRoll) {
+      const yr = Number(confirmRoll.dataset.confirmLyRollover);
+      state.settings.leavePolicy = { ...(state.settings.leavePolicy || LEAVE_POLICY_DEFAULTS), confirmedRolloverYear: yr };
+      const cur = computeLeaveSummary(todayIso());
+      applyEpayrollCheckpoint({
+        asOfDate: cur.leaveYear.start,
+        availableAl: cur.alAvailable,
+        currentSl: cur.slBalance,
+        availableWwl: cur.wwlAvailable,
+        lwopYtd: 0,
+        note: `Confirmed ${yr} USPS Leave Year automatic rollover`
+      });
+      queueSave();
+      renderLeave();
+      renderSettings();
+      showToast(`Confirmed ${yr} USPS Leave Year rollover balances.`, 'good');
+      return;
+    }
     const openHol = e.target.closest('[data-open-holiday-date]');
     if (openHol) {
       setActiveDate(openHol.dataset.openHolidayDate, 'today');
@@ -4022,6 +4495,12 @@ function bindEvents() {
   document.getElementById('parseOcrText').addEventListener('click', parseOcrReviewedText);
   document.getElementById('compareOcr').addEventListener('click', compareOcrValues);
   document.getElementById('saveOcrComparison').addEventListener('click', saveReviewedComparison);
+  document.getElementById('sendOcrToLeaveSyncBtn')?.addEventListener('click', () => {
+    if (typeof ocrLastEpayrollBalances === 'object' && ocrLastEpayrollBalances) {
+      switchView('leave');
+      openEpayrollSyncDrawer(ocrLastEpayrollBalances);
+    }
+  });
   document.getElementById('ocrComparisonHistory').addEventListener('click', e => {
     const open = e.target.closest('[data-open-comparison]');
     if (open) openSavedComparison(open.dataset.openComparison);
@@ -4161,7 +4640,35 @@ function bindEvents() {
     showToast('Reset editor to defaults (tap Save to apply).', 'info');
   });
 
+  document.getElementById('setAccrualMode')?.addEventListener('change', syncAccrualSettingsVisibility);
+  document.getElementById('setWwlEnabled')?.addEventListener('change', syncAccrualSettingsVisibility);
+  document.getElementById('setAlCategory')?.addEventListener('change', e => {
+    const cat = e.target.value;
+    if (cat === '4') {
+      document.getElementById('setAlRate').value = 4;
+      document.getElementById('setAlBonus').value = 0;
+      document.getElementById('setAdvancedAl').value = 104;
+    } else if (cat === '6') {
+      document.getElementById('setAlRate').value = 6;
+      document.getElementById('setAlBonus').value = 4;
+      document.getElementById('setAdvancedAl').value = 160;
+    } else if (cat === '8') {
+      document.getElementById('setAlRate').value = 8;
+      document.getElementById('setAlBonus').value = 0;
+      document.getElementById('setAdvancedAl').value = 208;
+    }
+  });
+
   document.getElementById('saveAccrual').addEventListener('click', () => {
+    const mode = document.getElementById('setAccrualMode').value || 'career-ft';
+    const cat = document.getElementById('setAlCategory').value || '6';
+    if (mode !== 'noncareer') {
+      if (cat === '4') { document.getElementById('setAlRate').value = 4; document.getElementById('setAlBonus').value = 0; document.getElementById('setAdvancedAl').value = mode === 'career-ft' ? 104 : 0; }
+      else if (cat === '6') { document.getElementById('setAlRate').value = 6; document.getElementById('setAlBonus').value = 4; document.getElementById('setAdvancedAl').value = mode === 'career-ft' ? 160 : 0; }
+      else if (cat === '8') { document.getElementById('setAlRate').value = 8; document.getElementById('setAlBonus').value = 0; document.getElementById('setAdvancedAl').value = mode === 'career-ft' ? 208 : 0; }
+    } else {
+      document.getElementById('setSlRate').value = 0;
+    }
     for (const [k, id] of [
       ['alRate', 'setAlRate'], ['slRate', 'setSlRate'], ['alBonus', 'setAlBonus'],
       ['advancedAl', 'setAdvancedAl'], ['openingAl', 'setOpeningAl'], ['openingSl', 'setOpeningSl'],
@@ -4169,11 +4676,24 @@ function bindEvents() {
     ]) {
       state.settings[k] = Number(document.getElementById(id).value || 0);
     }
+    state.settings.leavePolicy = {
+      ...(state.settings.leavePolicy || LEAVE_POLICY_DEFAULTS),
+      accrualMode: mode,
+      alCategory: cat,
+      carryoverCap: Math.max(0, Number(document.getElementById('setCarryoverCap').value || 520)),
+      lcdDate: document.getElementById('setLcdDate').value || '',
+      lwopBaselineYtd: Math.max(0, Number(document.getElementById('setLwopBaselineYtd').value || 0)),
+      noncareerBreakDate: document.getElementById('setNoncareerBreakDate').value || '',
+      noncareerReappointAdvance: Math.max(0, Number(document.getElementById('setNoncareerAdvance').value ?? 40)),
+      wwlEnabled: document.getElementById('setWwlEnabled').checked,
+      wwlAnnualAllotment: Math.max(0, Number(document.getElementById('setWwlAllotment').value || 104)),
+      wwlBaselineUsed: Math.max(0, Number(document.getElementById('setWwlBaselineUsed').value || 0))
+    };
     state.settings.balanceDate = document.getElementById('setBalanceDate').value;
     state.settings.leaveYearStart = document.getElementById('setLeaveYearStart').value;
     state.settings.leaveYearEnd = document.getElementById('setLeaveYearEnd').value;
     queueSave(); renderLeave(); renderSettings();
-    showToast('Accrual settings saved.', 'good');
+    showToast('Leave accrual, rollover & Wounded Warrior rules saved.', 'good');
   });
 
   document.getElementById('save3971Defaults').addEventListener('click', () => {
@@ -4276,16 +4796,14 @@ function bindEvents() {
   });
 
   // Support Dialog
-  document.getElementById('supportButton').addEventListener('click', () => document.getElementById('supportDialog').showModal());
+  document.getElementById('supportButton').addEventListener('click', () => {
+    const hdrMenu = document.getElementById('headerQuickMenu');
+    if (hdrMenu?.open) hdrMenu.open = false;
+    document.getElementById('supportDialog').showModal();
+  });
   document.getElementById('closeSupportDialog').addEventListener('click', () => document.getElementById('supportDialog').close());
   document.getElementById('supportDialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
-  document.getElementById('emailSupport').addEventListener('click', () => {
-    const subject = encodeURIComponent(`TourClicks ${TC_VERSION} PWA bug report`);
-    const body = encodeURIComponent(
-      `TourClicks version: ${TC_VERSION} (Pure PWA)\nBrowser: ${navigator.userAgent}\nScreen: ${document.querySelector('.view.active')?.id || 'today'}\nDate: ${activeDate()}\n\nExpected:\n\nActual:\n\n(Do not attach EIN, medical info, or unredacted workplace documents.)`
-    );
-    window.open(`mailto:${SUPPORT_DEFAULTS.email}?subject=${subject}&body=${body}`, '_blank');
-  });
+  document.getElementById('emailSupport').addEventListener('click', openBugReportEmail);
 }
 
 (async function initTourClicksPwa() {

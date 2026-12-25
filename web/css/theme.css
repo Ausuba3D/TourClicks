@@ -335,18 +335,18 @@ h1, h2, h3, h4 {
 
 .ui-mode-pill {
   height: auto;
-  min-height: 30px;
-  padding: 3px 9px;
+  min-height: 25px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--header-btn-border);
   background: var(--header-btn-bg);
   color: var(--header-fg);
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 750;
-  line-height: 1.2;
+  line-height: 1.15;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
@@ -357,14 +357,133 @@ h1, h2, h3, h4 {
 }
 
 .ui-mode-pill .mode-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #34D399;
 }
 
 .ui-mode-pill.is-full .mode-dot {
   background: #38BDF8;
+}
+
+/* Collapsible Header Quick Menu */
+.header-menu {
+  position: relative;
+}
+
+.header-menu-trigger {
+  list-style: none;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.header-menu-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.header-menu[open] .header-menu-trigger {
+  border-color: var(--border-active);
+  color: #38BDF8;
+}
+
+.header-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(278px, calc(100vw - 24px));
+  padding: 7px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink);
+  box-shadow: var(--shadow-dialog);
+  display: grid;
+  gap: 3px;
+  z-index: 260;
+  animation: tcFadeIn 0.12s ease-out;
+}
+
+.header-menu-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 7px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header-menu-item {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  padding: 7px 8px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.header-menu-item:hover,
+.header-menu-item.active {
+  background: var(--bg-card-elevated);
+  border-color: var(--border-strong);
+}
+
+.header-menu-item.active b {
+  color: var(--primary-text);
+}
+
+.header-menu-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-subtle);
+  color: var(--primary-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.header-menu-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.header-menu-item.coffee .header-menu-icon {
+  color: var(--warn-text);
+  background: var(--warn-soft);
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.header-menu-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.header-menu-copy b {
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.header-menu-copy small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sub-View Segmented Pill Bars & Preset Chips (Dynamic Content-Hugging Sizing) */
@@ -522,18 +641,6 @@ h1, h2, h3, h4 {
   border-color: var(--warn);
   background: var(--warn-soft);
   color: var(--warn-text);
-}
-
-.hundredths-cheat-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 10px 13px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-card-elevated);
-  font-size: 12px;
-  color: var(--ink-secondary);
 }
 
 /* Primary Navigation (Desktop Sticky Top, Mobile Fixed 6-Icon Bottom) */
@@ -1505,6 +1612,98 @@ input[readonly] {
   height: 19px;
 }
 
+/* About TourClicks Settings Panel */
+.about-hero-box {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-elevated);
+}
+
+.about-hero-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+}
+
+.about-hero-copy {
+  min-width: 0;
+}
+
+.about-hero-title {
+  font-size: 16px;
+  font-weight: 850;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.about-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.about-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.about-meta-card {
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-subtle);
+  min-width: 0;
+}
+
+.about-meta-card span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.about-meta-card b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.about-feature-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.about-feature-list code {
+  font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border);
+}
+
 /* Optional Live Retirement Countdown Card */
 .retirement-card {
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.11) 0%, var(--bg-card) 62%);
@@ -1534,35 +1733,39 @@ input[readonly] {
 }
 
 .retirement-clock-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .ret-unit {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
   background: var(--bg-card-elevated);
   border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 8px 6px;
-  text-align: center;
+  border-radius: 999px;
+  padding: 3px 10px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
 }
 
 .ret-unit strong {
-  display: block;
-  font-size: 19px;
+  font-size: 15.5px;
   font-weight: 850;
   color: var(--good-text);
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .ret-unit span {
-  display: block;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--muted);
-  margin-top: 2px;
 }
 
 .retirement-postal-pills {
@@ -1593,13 +1796,48 @@ input[readonly] {
   color: var(--ink);
 }
 
+/* ePayroll Checkpoint Sync & Discrepancy Detective Drawer */
+.epayroll-sync-drawer {
+  margin: 10px 0 14px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--border-active);
+  background: var(--bg-card-elevated);
+}
+
+.sync-diff-box {
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  font-size: 12.5px;
+}
+
+.sync-diff-box.match {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+
+.suspect-days-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.metric.wwl-metric {
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.metric.wwl-metric strong {
+  color: var(--good-text);
+}
+
 @media (max-width: 720px) {
   .compact-converter-grid,
-  .social-support-grid {
+  .social-support-grid,
+  .about-meta-grid {
     grid-template-columns: 1fr;
-  }
-  .retirement-clock-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .lunch-target-box {
     width: 100%;
@@ -1988,6 +2226,8 @@ input[readonly] {
   align-items: center;
   width: auto;
   min-width: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: 4px;
   border-radius: 999px;
   padding: 2px 7px;

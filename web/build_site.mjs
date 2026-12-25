@@ -52,23 +52,24 @@ for (const rel of REQUIRED) {
 }
 
 const sha256 = hash.digest('hex');
-const cacheName = `tourclicks-pwa-v2.1.0-${sha256.slice(0, 10)}`;
+const cacheName = `tourclicks-pwa-v2.2.0-${sha256.slice(0, 10)}`;
 let swText = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
 swText = swText.replace(/const CACHE_NAME = ['"][^'"]+['"];/, `const CACHE_NAME = '${cacheName}';`);
 fs.writeFileSync(path.join(OUT, 'sw.js'), swText, 'utf8');
 
 const buildInfo = {
-  web_version: '2.1.0',
+  web_version: '2.2.0',
   architecture: 'pure-pwa-webapk',
   cache_name: cacheName,
   bundle_sha256: sha256,
   themes: ['dark (Carbon & Sky)', 'light (Postal Cobalt)'],
   features: [
-    'Simple & Full UI density modes with USPS 100s default punch grid',
-    'Smart Lunch Countdown (30m, 60m, late-offset custom & Target IL ring time)',
+    'Simple & Full UI density modes with USPS 100s default punch grid & collapsible header menu',
+    'Smart Lunch Countdown (30m, 60m, custom minutes & Target IL ring time)',
     'Compact 2-way converter + auto-populated Personal Offset ET calculator',
     'Postal Week (Sat-Fri) 40h OT / 56h Penalty OT & ELM Designated Holiday engine',
     'Code 58 Paid Holiday Leave, Code 57 Holiday Work & Code 28/106 AL Exchange',
+    'Verified ePayroll Checkpoint, Discrepancy Detective, Auto Leave Rollover & Wounded Warrior Leave',
     'Optional live Retirement Countdown (Y/M/D/H/M/S, Pay Periods & Scheduled Workdays)',
     'Pure-JS PS Form 1260 AcroForm & PS Form 3971 PDF generators + On-device WebAssembly OCR'
   ]

@@ -3,7 +3,7 @@
    ========================================================================== */
 'use strict';
 
-const TC_VERSION = '2.1.0';
+const TC_VERSION = '2.2.0';
 // Keep DB_NAME='janus-timebook-db' so existing IndexedDB records & JSON backups migrate 100% intact
 const DB_NAME = 'janus-timebook-db';
 const DB_VERSION = 2;
@@ -64,6 +64,32 @@ const HOLIDAY_POLICY_DEFAULTS = {
   defaultExchangeCode: '28'
 };
 
+const LEAVE_POLICY_DEFAULTS = {
+  accrualMode: 'career-ft',      // 'career-ft' (Full-Time Career), 'career-pt' (PTF / PTR), 'noncareer' (PSE / CCA / MHA)
+  alCategory: '6',               // '4' (<3 yrs), '6' (3-15 yrs), '8' (15+ yrs), 'custom'
+  carryoverCap: 520,             // 520 (Bargaining MOU), 440 (Standard ELM), 640 (EAS), or custom
+  lcdDate: '',                   // Optional Leave Computation Date (YYYY-MM-DD) for 3-yr / 15-yr step-ups
+  wwlEnabled: false,             // Opt-in Wounded Warrior Leave (MI EL-510: 104h/Leave Year, 0 carryover)
+  wwlAnnualAllotment: 104,
+  wwlBaselineUsed: 0,
+  lwopBaselineYtd: 0,
+  noncareerBreakDate: '',        // Optional 360-day appointment end / break-in-service date
+  noncareerReappointAdvance: 40, // 40h AL advance on reappointment (0 if 1st term)
+  confirmedRolloverYear: 0
+};
+
+const LEAVE_CHECKPOINT_DEFAULTS = {
+  active: false,
+  asOfDate: '',
+  ppKey: '',
+  availableAl: 0,
+  currentSl: 0,
+  availableWwl: 104,
+  lwopYtd: 0,
+  note: '',
+  updatedAt: ''
+};
+
 const TOUR_SCHEDULE_PRESETS = {
   tour2:   { label: 'Tour 2 · Day (5:00a–1:30p)',       start: '05:00:00', end: '13:30:00', lunchMinutes: 30, nsDays: [0, 6] },
   carrier: { label: 'Carrier / Window (7:30a–4:00p)',   start: '07:30:00', end: '16:00:00', lunchMinutes: 30, nsDays: [0, 3] },
@@ -93,7 +119,7 @@ const defaultSchedule = {
 
 const DEFAULT_STATE = {
   settings: {
-    schemaVersion: 7,
+    schemaVersion: 8,
     setupComplete: false,
     uiMode: 'simple',
     simpleTimeFormat: 'usps',
@@ -103,6 +129,8 @@ const DEFAULT_STATE = {
     lunchMinutes: 30,
     autoServiceDay: true,
     holidayPolicy: HOLIDAY_POLICY_DEFAULTS,
+    leavePolicy: LEAVE_POLICY_DEFAULTS,
+    leaveCheckpoint: LEAVE_CHECKPOINT_DEFAULTS,
     alRate: 6,
     slRate: 4,
     alBonus: 4,
@@ -131,7 +159,8 @@ const DEFAULT_STATE = {
   leaves: [],
   fmlaCases: [],
   holidays: [],
-  comparisons: []
+  comparisons: [],
+  leaveSyncHistory: []
 };
 
 let state = structuredClone(DEFAULT_STATE);
@@ -170,6 +199,10 @@ function applyTheme(theme) {
     sun.classList.toggle('hidden', next === 'light');
     moon.classList.toggle('hidden', next === 'dark');
   }
+  const menuSub = document.getElementById('themeMenuSub');
+  if (menuSub) {
+    menuSub.textContent = next === 'light' ? 'Postal Cobalt (Light)' : 'Carbon & Sky (Dark)';
+  }
 }
 
 function getUiMode() {
@@ -193,6 +226,9 @@ function applyUiMode(mode) {
   }
   const sel = document.getElementById('setUiModeSelect');
   if (sel && sel.value !== next) sel.value = next;
+  document.querySelectorAll('[data-menu-ui-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.menuUiMode === next);
+  });
 }
 
 function getSimpleTimeFormat() {
@@ -736,6 +772,47 @@ function mergeDefaults() {
   state.settings.holidayPolicy.scheduleAwareDesignated = state.settings.holidayPolicy.scheduleAwareDesignated !== false;
   state.settings.holidayPolicy.defaultExchangeCode = String(state.settings.holidayPolicy.defaultExchangeCode || '28').trim() || '28';
   state.settings.profile = migrateLegacyLevelStep({ ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) });
+
+  const defaultModeFromProfile = state.settings.profile.careerStatus === 'Noncareer' ? 'noncareer' : 'career-ft';
+  const inferredCat = Number(state.settings.alRate) === 4 ? '4' : Number(state.settings.alRate) === 8 ? '8' : Number(state.settings.alRate) === 6 ? '6' : 'custom';
+  state.settings.leavePolicy = {
+    ...LEAVE_POLICY_DEFAULTS,
+    accrualMode: defaultModeFromProfile,
+    alCategory: inferredCat,
+    ...(prior.leavePolicy || {})
+  };
+  state.settings.leavePolicy.carryoverCap = Math.max(0, Number(state.settings.leavePolicy.carryoverCap ?? 520));
+  state.settings.leavePolicy.wwlAnnualAllotment = Math.max(0, Number(state.settings.leavePolicy.wwlAnnualAllotment ?? 104));
+
+  state.settings.leaveCheckpoint = {
+    ...LEAVE_CHECKPOINT_DEFAULTS,
+    ...(prior.leaveCheckpoint || {})
+  };
+  // Fix legacy mid-year Setup Wizard runs where advancedAl was set to 0 and balanceDate > leaveYearStart
+  if (
+    !prior.leaveCheckpoint &&
+    Number(state.settings.advancedAl || 0) === 0 &&
+    Number(state.settings.baselineAlUsed || 0) === 0 &&
+    Number(state.settings.baselineSlUsed || 0) === 0 &&
+    (Number(state.settings.openingAl || 0) > 0 || Number(state.settings.openingSl || 0) > 0) &&
+    state.settings.balanceDate &&
+    state.settings.leaveYearStart &&
+    state.settings.balanceDate > state.settings.leaveYearStart
+  ) {
+    state.settings.leaveCheckpoint = {
+      ...LEAVE_CHECKPOINT_DEFAULTS,
+      active: true,
+      asOfDate: state.settings.balanceDate,
+      ppKey: '',
+      availableAl: Number(state.settings.openingAl || 0),
+      currentSl: Number(state.settings.openingSl || 0),
+      availableWwl: Number(state.settings.leavePolicy.wwlAnnualAllotment || 104),
+      lwopYtd: 0,
+      note: 'Migrated from initial setup balance',
+      updatedAt: new Date().toISOString()
+    };
+  }
+
   state.settings.support = { ...SUPPORT_DEFAULTS };
   state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';
   state.settings.ps3971 = { payLocation: '', daCode: '', contact: '', doNotCall: false, ...(state.settings.ps3971 || {}) };
@@ -751,6 +828,7 @@ function mergeDefaults() {
   if (!Array.isArray(state.fmlaCases)) state.fmlaCases = [];
   if (!Array.isArray(state.holidays)) state.holidays = [];
   if (!Array.isArray(state.comparisons)) state.comparisons = [];
+  if (!Array.isArray(state.leaveSyncHistory)) state.leaveSyncHistory = [];
 
   state.leaves = state.leaves.map(migrateLegacyLeave);
   state.fmlaCases = state.fmlaCases.map(c => ({ ...c, details: c.details || '' }));
@@ -779,7 +857,7 @@ function mergeDefaults() {
 
   const hasExisting = Object.keys(state.days).length || state.entries.length || state.leaves.length || state.fmlaCases.length || state.holidays.length;
   if (prior.setupComplete == null && hasExisting) state.settings.setupComplete = true;
-  state.settings.schemaVersion = 7;
+  state.settings.schemaVersion = 8;
 }
 
 function getDay(date) {
@@ -1305,23 +1383,117 @@ function regularNsDaysLabel() {
   return ns.length ? ns.join('/') : 'None';
 }
 
-function completedLeavePeriods(asOf = todayIso()) {
-  const start = state.settings.leaveYearStart;
-  const end = state.settings.leaveYearEnd || isoDate(addDays(parseDate(start), 363));
-  if (!start || asOf < start) return 0;
-  const capped = asOf > end ? end : asOf;
-  return Math.max(0, Math.min(26, Math.floor((dateDiff(capped, start) + 1) / 14)));
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Deterministic USPS Leave Year Calendar (ELM 512.12):
+ * Begins on the first day (Saturday) of the first complete pay period in a calendar year,
+ * and ends on the Friday before the first complete pay period of the following calendar year.
+ */
+function firstCompletePpStartOfCalendarYear(year) {
+  const jan1 = `${year}-01-01`;
+  const pp = payPeriodFor(jan1);
+  return pp.periodStart >= jan1 ? pp.periodStart : addDaysIso(pp.periodStart, 14);
 }
 
-function computeHolidayAlCredits(asOf = todayIso()) {
+function uspsLeaveYearBounds(year) {
+  const start = firstCompletePpStartOfCalendarYear(year);
+  const nextStart = firstCompletePpStartOfCalendarYear(year + 1);
+  const end = addDaysIso(nextStart, -1);
+  const totalPeriods = Math.max(26, Math.min(27, Math.round((dateDiff(end, start) + 1) / 14)));
+  return { year, start, end, totalPeriods };
+}
+
+function uspsLeaveYearForDate(date = todayIso()) {
+  const yr = parseDate(date).getFullYear();
+  const bounds = uspsLeaveYearBounds(yr);
+  return date < bounds.start ? uspsLeaveYearBounds(yr - 1) : bounds;
+}
+
+function completedPeriodsInLeaveYear(ly, asOf) {
+  if (!ly || !asOf || asOf < ly.start) return 0;
+  const capped = asOf > ly.end ? ly.end : asOf;
+  return Math.max(0, Math.min(ly.totalPeriods, Math.floor((dateDiff(capped, ly.start) + 1) / 14)));
+}
+
+function completedLeavePeriods(asOf = todayIso()) {
+  return completedPeriodsInLeaveYear(uspsLeaveYearForDate(asOf), asOf);
+}
+
+function careerTierForPeriodStart(periodStartIso) {
+  const lp = state.settings?.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  if (lp.lcdDate && /^\d{4}-\d{2}-\d{2}$/.test(lp.lcdDate)) {
+    const [ly, lm, ld] = lp.lcdDate.split('-').map(Number);
+    const iso3 = `${ly + 3}-${pad(lm)}-${pad(ld)}`;
+    const iso15 = `${ly + 15}-${pad(lm)}-${pad(ld)}`;
+    const pp3Start = payPeriodFor(iso3).periodStart;
+    const pp15Start = payPeriodFor(iso15).periodStart;
+    if (periodStartIso >= pp15Start) return { rate: 8, bonus: 0 };
+    if (periodStartIso >= pp3Start) return { rate: 6, bonus: 4 };
+    return { rate: 4, bonus: 0 };
+  }
+  if (lp.alCategory === '4') return { rate: 4, bonus: 0 };
+  if (lp.alCategory === '8') return { rate: 8, bonus: 0 };
+  if (lp.alCategory === '6') return { rate: 6, bonus: 4 };
+  return {
+    rate: Number(state.settings?.alRate ?? 6),
+    bonus: Number(state.settings?.alBonus ?? 4)
+  };
+}
+
+function earnedCareerAlThroughPeriod(ly, completedCount) {
+  if (completedCount <= 0) return 0;
+  let sum = 0;
+  for (let idx = 0; idx < completedCount; idx++) {
+    const ppStart = addDaysIso(ly.start, idx * 14);
+    const tier = careerTierForPeriodStart(ppStart);
+    sum += tier.rate;
+    if (idx === ly.totalPeriods - 1 && tier.bonus > 0) {
+      sum += tier.bonus;
+    }
+  }
+  return round2(sum);
+}
+
+function fullYearCareerAlAdvance(ly) {
+  return earnedCareerAlThroughPeriod(ly, ly.totalPeriods);
+}
+
+function earnedNoncareerAlBetweenPeriods(ly, fromPeriodExclusive, toPeriodInclusive) {
+  if (toPeriodInclusive <= fromPeriodExclusive) return 0;
+  const fallbackRate = Math.min(4, Math.max(0, Number(state.settings?.alRate || 4)));
+  let total = 0;
+  for (let p = fromPeriodExclusive + 1; p <= toPeriodInclusive; p++) {
+    const pStart = addDaysIso(ly.start, (p - 1) * 14);
+    const pEnd = addDaysIso(pStart, 13);
+    let hasAnyRecorded = false;
+    let straightHours = 0;
+    for (let d = 0; d < 14; d++) {
+      const iso = addDaysIso(pStart, d);
+      const day = state.days?.[iso];
+      if (day && day.beginTour && day.endTour) {
+        const c = calcDay(day);
+        if (c.worked != null) {
+          hasAnyRecorded = true;
+          straightHours += Math.min(8, c.worked / 60);
+        }
+      }
+    }
+    // 1h AL per 20h in straight-time pay status, max 4h per biweekly pay period
+    total += hasAnyRecorded ? Math.min(4, Math.floor((straightHours + 0.001) / 20)) : fallbackRate;
+  }
+  return round2(total);
+}
+
+function computeHolidayAlCreditsInRange(afterExclusive, upToInclusive) {
   const byObserved = new Map();
-  for (const h of state.holidays) {
-    if (h.exchange && h.observed && h.observed <= asOf && Number(h.credit || 0) > 0) {
+  for (const h of (state.holidays || [])) {
+    if (h.exchange && h.observed && h.observed > afterExclusive && h.observed <= upToInclusive && Number(h.credit || 0) > 0) {
       byObserved.set(h.observed, Number(h.credit || 0));
     }
   }
-  for (const l of state.leaves) {
-    if (leaveCharge(l) === 'holiday' && l.date && l.date <= asOf && Number(l.hours || 0) > 0) {
+  for (const l of (state.leaves || [])) {
+    if (leaveCharge(l) === 'holiday' && l.date && l.date > afterExclusive && l.date <= upToInclusive && Number(l.hours || 0) > 0) {
       if (!byObserved.has(l.date)) {
         byObserved.set(l.date, Number(l.hours || 0));
       }
@@ -1329,29 +1501,514 @@ function computeHolidayAlCredits(asOf = todayIso()) {
   }
   let sum = 0;
   for (const v of byObserved.values()) sum += v;
-  return sum;
+  return round2(sum);
 }
 
-function computeLeaveSummary(asOf = todayIso()) {
-  const periods = completedLeavePeriods(asOf);
-  const alEarned = periods * Number(state.settings.alRate || 0) + (periods >= 26 ? Number(state.settings.alBonus || 0) : 0);
-  const slEarned = periods * Number(state.settings.slRate || 0);
-  const after = state.settings.balanceDate || state.settings.leaveYearStart;
-  const app = state.leaves.filter(l => l.date > after && l.date <= asOf);
-  const appAlUsed = app.filter(l => leaveCharge(l) === 'annual').reduce((s, l) => s + Number(l.hours || 0), 0);
-  const appSlUsed = app.filter(l => leaveCharge(l) === 'sick').reduce((s, l) => s + Number(l.hours || 0), 0);
-  const alUsed = Number(state.settings.baselineAlUsed || 0) + appAlUsed;
-  const slUsed = Number(state.settings.baselineSlUsed || 0) + appSlUsed;
-  const fmlaUsed = state.leaves.filter(l => l.date <= asOf && String(leaveProtection(l)).startsWith('fmla')).reduce((s, l) => s + Number(l.hours || 0), 0);
-  const holidayCredits = computeHolidayAlCredits(asOf);
-  const alEarnedBalance = Number(state.settings.openingAl || 0) + alEarned - alUsed + holidayCredits;
-  const alAdvancedRemaining = Math.max(0, Number(state.settings.advancedAl || 0) - alEarned);
-  const alAvailable = alEarnedBalance + alAdvancedRemaining;
-  const slBalance = Number(state.settings.openingSl || 0) + slEarned - slUsed;
+function computeHolidayAlCredits(asOf = todayIso()) {
+  const ly = uspsLeaveYearForDate(asOf);
+  return computeHolidayAlCreditsInRange(addDaysIso(ly.start, -1), asOf);
+}
+
+function isQualifyingLwopFor80hRule(charge) {
+  // Military LWOP (44) and IOD/OWCP (49) do NOT trigger ELM 512.314 80-hour accrual reductions
+  return ['lwop', 'lwop-sick', 'lwop-personal', 'lwop-maternity', 'lwop-proffered', 'union-lwop', 'awol'].includes(charge);
+}
+
+function sumLeavesInRange(afterExclusive, upToInclusive) {
+  let al = 0, sl = 0, wwl = 0, lwop = 0, fmla = 0, depSl = 0;
+  for (const l of (state.leaves || [])) {
+    if (!l.date || l.date <= afterExclusive || l.date > upToInclusive) continue;
+    const hrs = Number(l.hours || 0);
+    if (hrs <= 0) continue;
+    const ch = leaveCharge(l);
+    if (ch === 'annual') al += hrs;
+    else if (ch === 'sick') {
+      sl += hrs;
+      if (l.reason === 'dependent-care' || String(leaveProtection(l)).includes('dependent')) depSl += hrs;
+    } else if (ch === 'wounded-warrior') wwl += hrs;
+    else if (isQualifyingLwopFor80hRule(ch)) lwop += hrs;
+    if (String(leaveProtection(l)).startsWith('fmla')) fmla += hrs;
+  }
   return {
-    asOf, periods, alEarned, slEarned, alUsed, slUsed,
-    alEarnedBalance, alAdvancedRemaining, alAvailable, slBalance, fmlaUsed, holidayCredits
+    al: round2(al),
+    sl: round2(sl),
+    wwl: round2(wwl),
+    lwop: round2(lwop),
+    fmla: round2(fmla),
+    depSl: round2(depSl)
   };
+}
+
+/**
+ * Multi-Leave-Year Checkpoint & Automatic Rollover Accrual Engine:
+ * Supports Full-Time Career (upfront advance + carryover cap + 80h LWOP rule + LCD step-ups),
+ * Part-Time Career (PTF/PTR), Noncareer (1h/20h + 360-day Break-in-Service), and Wounded Warrior Leave (104h, 0 carryover).
+ */
+function computeLeaveSummary(asOf = todayIso()) {
+  const lp = state.settings?.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  const cp = state.settings?.leaveCheckpoint || LEAVE_CHECKPOINT_DEFAULTS;
+  const mode = lp.accrualMode || 'career-ft';
+  const slRatePerPp = mode === 'noncareer' ? 0 : Number(state.settings?.slRate ?? 4);
+  const wwlAllot = lp.wwlEnabled ? Number(lp.wwlAnnualAllotment ?? 104) : 0;
+  const cap = Math.max(0, Number(lp.carryoverCap ?? 520));
+  const targetLy = uspsLeaveYearForDate(asOf);
+
+  // Establish Anchor (either Verified ePayroll Checkpoint OR Legacy Leave-Year Baseline)
+  let anchorDate, anchorLy, pAnchor, earnedAl, slBal, wwlBal, lwopYtd, carryoverAlStart;
+  if (cp.active && cp.asOfDate) {
+    anchorDate = cp.asOfDate;
+    anchorLy = uspsLeaveYearForDate(anchorDate);
+    pAnchor = completedPeriodsInLeaveYear(anchorLy, anchorDate);
+    const fullAdv0 = mode === 'career-ft' ? fullYearCareerAlAdvance(anchorLy) : 0;
+    const earnedAtAnchor = mode === 'career-ft' ? earnedCareerAlThroughPeriod(anchorLy, pAnchor) : 0;
+    const remAdvAtAnchor = mode === 'career-ft' ? Math.max(0, fullAdv0 - earnedAtAnchor) : 0;
+    // On an ePayroll stub, Full-Time Career "Available AL" includes `remAdvAtAnchor`, so Earned AL = Available - remAdvAtAnchor
+    earnedAl = round2(Number(cp.availableAl || 0) - remAdvAtAnchor);
+    carryoverAlStart = earnedAl;
+    slBal = round2(Number(cp.currentSl || 0));
+    wwlBal = lp.wwlEnabled ? round2(Number(cp.availableWwl ?? wwlAllot)) : 0;
+    lwopYtd = Math.max(0, Number(cp.lwopYtd || 0));
+  } else {
+    const cfgStart = state.settings?.leaveYearStart || targetLy.start;
+    anchorLy = uspsLeaveYearForDate(cfgStart);
+    const rawBalDate = state.settings?.balanceDate || '';
+    anchorDate = (rawBalDate && rawBalDate >= anchorLy.start && rawBalDate <= anchorLy.end)
+      ? rawBalDate
+      : addDaysIso(anchorLy.start, -1);
+    pAnchor = 0; // Legacy mode counted periods from start of leaveYearStart while filtering leaves > balanceDate
+    earnedAl = round2(Number(state.settings?.openingAl || 0) - Number(state.settings?.baselineAlUsed || 0));
+    carryoverAlStart = Number(state.settings?.openingAl || 0);
+    slBal = round2(Number(state.settings?.openingSl || 0) - Number(state.settings?.baselineSlUsed || 0));
+    wwlBal = lp.wwlEnabled ? round2(wwlAllot - Number(lp.wwlBaselineUsed || 0)) : 0;
+    lwopYtd = Math.max(0, Number(lp.lwopBaselineYtd || 0));
+  }
+
+  // If `asOf` precedes the anchor date, evaluate cleanly at `anchorDate`
+  if (asOf < anchorDate) {
+    const remAdv = mode === 'career-ft'
+      ? Math.max(0, fullYearCareerAlAdvance(anchorLy) - earnedCareerAlThroughPeriod(anchorLy, completedPeriodsInLeaveYear(anchorLy, anchorDate)))
+      : 0;
+    return {
+      asOf,
+      leaveYear: anchorLy,
+      periods: completedPeriodsInLeaveYear(anchorLy, asOf),
+      accrualMode: mode,
+      isCheckpointActive: Boolean(cp.active && cp.asOfDate),
+      checkpointDate: cp.active ? cp.asOfDate : '',
+      rolledOverFromPriorYear: false,
+      forfeitedAlOnRollover: 0,
+      carryoverCap: cap,
+      useOrLoseExcess: 0,
+      alEarned: 0,
+      slEarned: 0,
+      alUsed: 0,
+      slUsed: 0,
+      alEarnedBalance: earnedAl,
+      alAdvancedRemaining: remAdv,
+      alAvailable: round2(earnedAl + remAdv),
+      slBalance: slBal,
+      wwlEnabled: Boolean(lp.wwlEnabled),
+      wwlAllotment: wwlAllot,
+      wwlUsed: 0,
+      wwlAvailable: wwlBal,
+      lwopYtd,
+      lwopReductionHours: 0,
+      dependentCareSlUsed: 0,
+      fmlaUsed: 0,
+      holidayCredits: 0,
+      openingAlEffective: carryoverAlStart
+    };
+  }
+
+  let curLy = anchorLy;
+  let curAfterDate = anchorDate;
+  let curStartPeriod = pAnchor;
+  let rolledOver = false;
+  let forfeitedAlOnRollover = 0;
+  let lastYearAlEarned = 0, lastYearSlEarned = 0, lastYearAlUsed = 0, lastYearSlUsed = 0;
+  let lastYearWwlUsed = 0, lastYearHolCredits = 0, lastYearLwopReductionAl = 0;
+  let openingAlInTargetYear = carryoverAlStart;
+  let noncareerEarnedSinceBreak = null;
+
+  // Step forward Leave Year by Leave Year from anchorLy up to targetLy
+  let guard = 0;
+  while (curLy.year <= targetLy.year && guard++ < 35) {
+    const isFinalYear = curLy.year === targetLy.year;
+    const segEnd = isFinalYear ? asOf : curLy.end;
+    const pEnd = completedPeriodsInLeaveYear(curLy, segEnd);
+
+    // Check Noncareer 360-day Break-in-Service inside this segment
+    let segAfter = curAfterDate;
+    let segPStart = curStartPeriod;
+    if (mode === 'noncareer' && lp.noncareerBreakDate && lp.noncareerBreakDate > segAfter && lp.noncareerBreakDate <= segEnd) {
+      // Cash out prior earned AL at break in service; new 360-day term starts at 0 earned (+ up to 40h advance)
+      earnedAl = 0;
+      noncareerEarnedSinceBreak = 0;
+      openingAlInTargetYear = 0;
+      segAfter = lp.noncareerBreakDate;
+      segPStart = completedPeriodsInLeaveYear(curLy, segAfter);
+    }
+
+    let deltaAlEarned = 0;
+    if (mode === 'noncareer') {
+      deltaAlEarned = earnedNoncareerAlBetweenPeriods(curLy, segPStart, pEnd);
+      if (noncareerEarnedSinceBreak != null) noncareerEarnedSinceBreak = round2(noncareerEarnedSinceBreak + deltaAlEarned);
+    } else {
+      deltaAlEarned = round2(earnedCareerAlThroughPeriod(curLy, pEnd) - earnedCareerAlThroughPeriod(curLy, segPStart));
+    }
+    const deltaPeriods = Math.max(0, pEnd - segPStart);
+    const deltaSlEarned = round2(deltaPeriods * slRatePerPp);
+    const used = sumLeavesInRange(segAfter, segEnd);
+    const holCredits = computeHolidayAlCreditsInRange(segAfter, segEnd);
+
+    // ELM 512.314: 80-hour cumulative LWOP accrual reduction for Career employees
+    let lwopRedAl = 0, lwopRedSl = 0;
+    if (mode !== 'noncareer') {
+      const blocksBefore = Math.floor((lwopYtd + 0.0001) / 80);
+      lwopYtd = round2(lwopYtd + used.lwop);
+      const blocksAfter = Math.floor((lwopYtd + 0.0001) / 80);
+      const newBlocks = Math.max(0, blocksAfter - blocksBefore);
+      if (newBlocks > 0) {
+        const tierNow = careerTierForPeriodStart(segEnd);
+        lwopRedAl = round2(newBlocks * tierNow.rate);
+        lwopRedSl = round2(newBlocks * slRatePerPp);
+      }
+    } else {
+      lwopYtd = round2(lwopYtd + used.lwop);
+    }
+
+    earnedAl = round2(earnedAl + deltaAlEarned + holCredits - used.al - lwopRedAl);
+    slBal = mode === 'noncareer' ? 0 : round2(slBal + deltaSlEarned - used.sl - lwopRedSl);
+    wwlBal = lp.wwlEnabled ? round2(Math.max(0, wwlBal - used.wwl)) : 0;
+
+    lastYearAlEarned = deltaAlEarned;
+    lastYearSlEarned = deltaSlEarned;
+    lastYearAlUsed = used.al;
+    lastYearSlUsed = used.sl;
+    lastYearWwlUsed = used.wwl;
+    lastYearHolCredits = holCredits;
+    lastYearLwopReductionAl = lwopRedAl;
+
+    if (isFinalYear) break;
+
+    // Roll over to next USPS Leave Year!
+    const nextLy = uspsLeaveYearBounds(curLy.year + 1);
+    if (mode !== 'noncareer') {
+      if (earnedAl > cap) {
+        forfeitedAlOnRollover = round2(forfeitedAlOnRollover + (earnedAl - cap));
+        earnedAl = cap;
+      }
+      openingAlInTargetYear = earnedAl;
+      lwopYtd = 0; // LWOP 80h counter resets at start of new Leave Year
+    }
+    // MI EL-510: Wounded Warrior Leave forfeits unused hours and credits fresh 104h on Day 1 of new Leave Year
+    wwlBal = lp.wwlEnabled ? wwlAllot : 0;
+    rolledOver = true;
+    curLy = nextLy;
+    curAfterDate = addDaysIso(nextLy.start, -1);
+    curStartPeriod = 0;
+  }
+
+  const pNow = completedPeriodsInLeaveYear(targetLy, asOf);
+  const fullAdvTarget = mode === 'career-ft'
+    ? (!cp.active && curLy.year === anchorLy.year && state.settings?.advancedAl != null && lp.alCategory === 'custom'
+        ? Number(state.settings.advancedAl || 0)
+        : fullYearCareerAlAdvance(targetLy))
+    : 0;
+  const earnedSoFarInTarget = mode === 'career-ft' ? earnedCareerAlThroughPeriod(targetLy, pNow) : 0;
+  const alAdvancedRemaining = mode === 'career-ft'
+    ? round2(Math.max(0, fullAdvTarget - earnedSoFarInTarget))
+    : (mode === 'noncareer' && noncareerEarnedSinceBreak != null
+        ? round2(Math.max(0, Number(lp.noncareerReappointAdvance || 0) - noncareerEarnedSinceBreak))
+        : 0);
+  const alAvailable = round2(earnedAl + alAdvancedRemaining);
+
+  // Compute full current-Leave-Year totals for display & caps (Dependent Care SL 80h cap, FMLA, Use-or-Lose)
+  const lyTotals = sumLeavesInRange(addDaysIso(targetLy.start, -1), asOf);
+  const yearEndProjEarned = mode !== 'noncareer' ? round2(earnedAl + alAdvancedRemaining) : earnedAl;
+  const useOrLoseExcess = (mode !== 'noncareer' && yearEndProjEarned > cap) ? round2(yearEndProjEarned - cap) : 0;
+
+  return {
+    asOf,
+    leaveYear: targetLy,
+    periods: pNow,
+    totalPeriods: targetLy.totalPeriods,
+    accrualMode: mode,
+    isCheckpointActive: Boolean(cp.active && cp.asOfDate),
+    checkpointDate: cp.active ? cp.asOfDate : '',
+    checkpointPpKey: cp.active ? (cp.ppKey || '') : '',
+    rolledOverFromPriorYear: rolledOver,
+    forfeitedAlOnRollover,
+    carryoverCap: cap,
+    useOrLoseExcess,
+    alEarned: lastYearAlEarned,
+    slEarned: lastYearSlEarned,
+    alUsed: cp.active ? lastYearAlUsed : round2(Number(state.settings?.baselineAlUsed || 0) + lastYearAlUsed),
+    slUsed: cp.active ? lastYearSlUsed : round2(Number(state.settings?.baselineSlUsed || 0) + lastYearSlUsed),
+    alEarnedBalance: earnedAl,
+    alAdvancedRemaining,
+    alAvailable,
+    slBalance: slBal,
+    wwlEnabled: Boolean(lp.wwlEnabled),
+    wwlAllotment: wwlAllot,
+    wwlUsed: cp.active ? lastYearWwlUsed : round2(Number(lp.wwlBaselineUsed || 0) + lastYearWwlUsed),
+    wwlAvailable: wwlBal,
+    lwopYtd,
+    lwopReductionHours: lastYearLwopReductionAl,
+    dependentCareSlUsed: lyTotals.depSl,
+    fmlaUsed: lyTotals.fmla,
+    holidayCredits: lastYearHolCredits,
+    openingAlEffective: openingAlInTargetYear
+  };
+}
+
+/**
+ * Compares user-entered ePayroll stub balances as of `asOfDate` against TourClicks' expected balances,
+ * identifies discrepancies, and scans for unpunched scheduled workdays that may represent unlogged leave.
+ */
+function analyzeEpayrollSync({ asOfDate, epayrollAl, epayrollSl, epayrollWwl = null }) {
+  const date = asOfDate || todayIso();
+  const expected = computeLeaveSummary(date);
+  const lp = state.settings?.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  const cp = state.settings?.leaveCheckpoint || LEAVE_CHECKPOINT_DEFAULTS;
+
+  const hasAl = epayrollAl != null && epayrollAl !== '' && isFinite(Number(epayrollAl));
+  const hasSl = epayrollSl != null && epayrollSl !== '' && isFinite(Number(epayrollSl));
+  const hasWwl = lp.wwlEnabled && epayrollWwl != null && epayrollWwl !== '' && isFinite(Number(epayrollWwl));
+
+  const stubAl = hasAl ? round2(Number(epayrollAl)) : expected.alAvailable;
+  const stubSl = hasSl ? round2(Number(epayrollSl)) : expected.slBalance;
+  const stubWwl = hasWwl ? round2(Number(epayrollWwl)) : expected.wwlAvailable;
+
+  const alDiff = hasAl ? round2(stubAl - expected.alAvailable) : 0;
+  const slDiff = hasSl ? round2(stubSl - expected.slBalance) : 0;
+  const wwlDiff = hasWwl ? round2(stubWwl - expected.wwlAvailable) : 0;
+  const hasMismatch = Math.abs(alDiff) >= 0.02 || Math.abs(slDiff) >= 0.02 || Math.abs(wwlDiff) >= 0.02;
+
+  // Scan scheduled workdays with NO punches and NO leave between last sync (up to 60 days back) and min(date, today)
+  const scanEnd = date < todayIso() ? date : todayIso();
+  const minBack = addDaysIso(scanEnd, -60);
+  const scanStart = (cp.active && cp.asOfDate && cp.asOfDate > minBack) ? addDaysIso(cp.asOfDate, 1) : minBack;
+  const suspectDays = [];
+  if (scanStart <= scanEnd) {
+    for (let cursor = parseDate(scanStart); cursor <= parseDate(scanEnd); cursor = addDays(cursor, 1)) {
+      const iso = isoDate(cursor);
+      const sched = effectiveScheduleForDate(iso);
+      if (sched.isNonScheduled) continue;
+      const hCtx = holidayContextForDate(iso);
+      if (hCtx?.isActive) continue;
+      const day = state.days?.[iso];
+      const hasPunches = Boolean(day && (day.beginTour || day.endTour));
+      const hasLeave = (state.leaves || []).some(l => l.date === iso && (Number(l.hours || 0) > 0 || l.unavailable));
+      if (!hasPunches && !hasLeave) {
+        suspectDays.push({
+          date: iso,
+          weekday: cursor.toLocaleDateString(undefined, { weekday: 'short' }),
+          scheduledHours: scheduledHoursForDate(iso) || 8
+        });
+      }
+    }
+  }
+
+  const reasons = [];
+  if (alDiff < -0.02) {
+    reasons.push(`ePayroll shows ${Math.abs(alDiff).toFixed(2)}h less Annual Leave — common if an absence wasn't logged in TourClicks, management charged AL instead of Code 58/SL/LWOP, or a Code 28 Holiday AL Exchange wasn't keyed in TACS.`);
+  } else if (alDiff > 0.02) {
+    reasons.push(`ePayroll shows +${alDiff.toFixed(2)}h more Annual Leave — common if a saved leave request was canceled/changed to LWOP or SL, or a Holiday AL Exchange was credited.`);
+  }
+  if (slDiff < -0.02) {
+    reasons.push(`ePayroll shows ${Math.abs(slDiff).toFixed(2)}h less Sick Leave — check for an unlogged sick call or partial-day SL entry.`);
+  } else if (slDiff > 0.02) {
+    reasons.push(`ePayroll shows +${slDiff.toFixed(2)}h more Sick Leave — a saved SL entry may have been coded as AL/LWOP or hasn't posted to this pay period yet.`);
+  }
+  if (wwlDiff < -0.02) {
+    reasons.push(`ePayroll shows ${Math.abs(wwlDiff).toFixed(2)}h less Wounded Warrior Leave.`);
+  }
+
+  return {
+    asOfDate: date,
+    pp: payPeriodFor(date),
+    expected,
+    stubAl,
+    stubSl,
+    stubWwl,
+    alDiff,
+    slDiff,
+    wwlDiff,
+    hasMismatch,
+    suspectDays: suspectDays.slice(-8),
+    reasons
+  };
+}
+
+/**
+ * Saves a verified ePayroll Checkpoint so all future leave balances project accurately from `asOfDate`
+ * without altering historical 3971 or timecard records.
+ */
+function applyEpayrollCheckpoint({ asOfDate, availableAl, currentSl, availableWwl = null, lwopYtd = null, note = '' }) {
+  const date = asOfDate || todayIso();
+  const prev = computeLeaveSummary(date);
+  const lp = state.settings.leavePolicy || (state.settings.leavePolicy = { ...LEAVE_POLICY_DEFAULTS });
+  const pp = payPeriodFor(date);
+  const nextAl = round2(Number(availableAl ?? prev.alAvailable));
+  const nextSl = round2(Number(currentSl ?? prev.slBalance));
+  const nextWwl = lp.wwlEnabled ? round2(Number(availableWwl ?? prev.wwlAvailable)) : Number(lp.wwlAnnualAllotment || 104);
+
+  state.settings.leaveCheckpoint = {
+    active: true,
+    asOfDate: date,
+    ppKey: pp.key,
+    availableAl: nextAl,
+    currentSl: nextSl,
+    availableWwl: nextWwl,
+    lwopYtd: lwopYtd != null && lwopYtd !== '' ? Math.max(0, Number(lwopYtd)) : prev.lwopYtd,
+    note: String(note || '').trim(),
+    updatedAt: new Date().toISOString()
+  };
+
+  const ly = uspsLeaveYearForDate(date);
+  state.settings.leaveYearStart = ly.start;
+  state.settings.leaveYearEnd = ly.end;
+  state.settings.balanceDate = date;
+  lp.confirmedRolloverYear = ly.year;
+
+  state.leaveSyncHistory = state.leaveSyncHistory || [];
+  state.leaveSyncHistory.unshift({
+    id: uid(),
+    asOfDate: date,
+    ppKey: pp.key,
+    availableAl: nextAl,
+    currentSl: nextSl,
+    availableWwl: lp.wwlEnabled ? nextWwl : null,
+    alDiff: round2(nextAl - prev.alAvailable),
+    slDiff: round2(nextSl - prev.slBalance),
+    note: String(note || 'Synced to ePayroll checkpoint').trim(),
+    createdAt: new Date().toISOString()
+  });
+  if (state.leaveSyncHistory.length > 25) state.leaveSyncHistory.length = 25;
+  return state.settings.leaveCheckpoint;
+}
+
+/**
+ * Generates proactive leave error & policy warnings (work+leave same-day overlap, holiday AL/SL double charge,
+ * Dependent Care 80h SL cap, Use-or-Lose AL cap, expiring WWL, LCD step-up, and New Leave Year rollover review).
+ */
+function auditLeaveWarnings(today = todayIso()) {
+  const warnings = [];
+  const lp = state.settings?.leavePolicy || LEAVE_POLICY_DEFAULTS;
+  const curSummary = computeLeaveSummary(today);
+  const projDate = latestProjectionDate();
+  const projSummary = projDate > today ? computeLeaveSummary(projDate) : curSummary;
+  const ly = curSummary.leaveYear;
+
+  // 1. New Leave Year Rollover Confirmation Prompt
+  if (curSummary.rolledOverFromPriorYear && Number(lp.confirmedRolloverYear || 0) < ly.year) {
+    const wwlPart = lp.wwlEnabled ? ` · ${curSummary.wwlAllotment.toFixed(2)}h fresh Wounded Warrior Leave` : '';
+    const forfPart = curSummary.forfeitedAlOnRollover > 0
+      ? ` (${curSummary.forfeitedAlOnRollover.toFixed(2)}h over ${curSummary.carryoverCap}h cap forfeited)`
+      : '';
+    warnings.push({
+      id: 'new-leave-year',
+      kind: 'info',
+      canConfirmRollover: true,
+      year: ly.year,
+      title: `${ly.year} USPS Leave Year Active (${ly.start} to ${ly.end})`,
+      detail: `Automatically rolled over ${curSummary.openingAlEffective.toFixed(2)}h AL carryover${forfPart}${lp.accrualMode === 'career-ft' ? ` + ${fullYearCareerAlAdvance(ly).toFixed(2)}h AL advance` : ''} and ${curSummary.slBalance.toFixed(2)}h SL${wwlPart}. Tap "Sync / Check with ePayroll" once your PP02/PP03 stub posts.`
+    });
+  }
+
+  // 2. Work Punches + Leave Overlap on Same Date (within active Leave Year)
+  const leavesByDate = new Map();
+  for (const l of (state.leaves || [])) {
+    if (!l.date || l.date < ly.start) continue;
+    const ch = leaveCharge(l);
+    if (ch === 'holiday' || ch === 'holiday-leave' || Number(l.hours || 0) <= 0) continue;
+    leavesByDate.set(l.date, (leavesByDate.get(l.date) || 0) + Number(l.hours || 0));
+  }
+  for (const [dt, lvHrs] of leavesByDate.entries()) {
+    const day = state.days?.[dt];
+    if (day && day.beginTour && day.endTour) {
+      const c = calcDay(day);
+      const wkHrs = (c.worked || 0) / 60;
+      const schedHrs = scheduledHoursForDate(dt) || 8;
+      if (wkHrs > 0.25 && wkHrs + lvHrs > schedHrs + 0.5) {
+        warnings.push({
+          id: `overlap-${dt}`,
+          kind: 'warn',
+          date: dt,
+          title: `Work & Leave Overlap on ${dt}`,
+          detail: `${wkHrs.toFixed(2)}h worked punches and ${lvHrs.toFixed(2)}h absence leave are both saved on ${dt} (${(wkHrs + lvHrs).toFixed(2)}h combined vs ${schedHrs.toFixed(2)}h tour). Verify if leave was canceled or partial.`
+        });
+      }
+    }
+    // 3. Holiday AL/SL Double-Charge Check
+    if (lp.accrualMode !== 'noncareer') {
+      const hCalc = calcHolidayForDate(dt);
+      if (hCalc?.isActive && !hCalc.hasWorkedPunches && hCalc.totalHolidayLeaveCode58 >= 7.99 && lvHrs >= 4) {
+        const hasAlSl = (state.leaves || []).some(l => l.date === dt && ['annual', 'sick'].includes(leaveCharge(l)) && Number(l.hours || 0) >= 4);
+        if (hasAlSl) {
+          warnings.push({
+            id: `hol-double-${dt}`,
+            kind: 'warn',
+            date: dt,
+            title: `Holiday + AL/SL Charged on ${dt} (${hCalc.holiday.name})`,
+            detail: `Code 58 Paid Holiday Leave (${hCalc.totalHolidayLeaveCode58.toFixed(2)}h) already covers ${dt}. Career employees off on a holiday normally aren't charged AL/SL unless scheduled to work.`
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Dependent Care Sick Leave 80-Hour Annual Cap (ELM 513.12)
+  if (projSummary.dependentCareSlUsed > 80.001) {
+    warnings.push({
+      id: 'dep-sl-cap',
+      kind: 'bad',
+      title: `Dependent Care Sick Leave Exceeds 80.00h Annual Cap`,
+      detail: `${projSummary.dependentCareSlUsed.toFixed(2)}h of Sick Leave for Dependent Care is recorded in Leave Year ${ly.year} (USPS ELM 513.12 limit is 80.00h per Leave Year).`
+    });
+  }
+
+  // 5. Year-End Use-or-Lose Annual Leave Cap Warning
+  if (projSummary.useOrLoseExcess > 0.01) {
+    warnings.push({
+      id: 'use-or-lose-al',
+      kind: 'warn',
+      title: `Use-or-Lose Annual Leave Alert (+${projSummary.useOrLoseExcess.toFixed(2)}h over ${projSummary.carryoverCap}h cap)`,
+      detail: `Projected ending Earned AL exceeds your ${projSummary.carryoverCap.toFixed(0)}h carryover ceiling. Use ${projSummary.useOrLoseExcess.toFixed(2)}h before ${ly.end} to avoid forfeiture.`
+    });
+  }
+
+  // 6. Expiring Wounded Warrior Leave (last 60 days of Leave Year)
+  const daysLeftInLy = dateDiff(ly.end, today);
+  if (lp.wwlEnabled && daysLeftInLy >= 0 && daysLeftInLy <= 60 && projSummary.wwlAvailable > 0.01) {
+    warnings.push({
+      id: 'wwl-expiring',
+      kind: 'info',
+      title: `Wounded Warrior Leave Resets ${addDaysIso(ly.end, 1)} (${projSummary.wwlAvailable.toFixed(2)}h remaining)`,
+      detail: `Unused Wounded Warrior Leave does not carry over past ${ly.end} (MI EL-510) and refreshes to ${curSummary.wwlAllotment.toFixed(0)}h on ${addDaysIso(ly.end, 1)}.`
+    });
+  }
+
+  // 7. Upcoming 3-Year or 15-Year Leave Computation Date (LCD) Step-Up
+  if (lp.lcdDate && /^\d{4}-\d{2}-\d{2}$/.test(lp.lcdDate) && lp.accrualMode !== 'noncareer') {
+    const [lyY, lm, ld] = lp.lcdDate.split('-').map(Number);
+    for (const [yrs, newRate] of [[3, '6h/PP (160h/yr)'], [15, '8h/PP (208h/yr)']]) {
+      const anniv = `${lyY + yrs}-${pad(lm)}-${pad(ld)}`;
+      const effPpStart = payPeriodFor(anniv).periodStart;
+      const diff = dateDiff(effPpStart, today);
+      if (diff >= -14 && diff <= 60) {
+        warnings.push({
+          id: `lcd-${yrs}`,
+          kind: 'good',
+          title: `${yrs}-Year Leave Category Step-Up (${effPpStart})`,
+          detail: `Based on your LCD (${lp.lcdDate}), your AL accrual steps up to ${newRate} effective ${effPpStart} (start of anniversary pay period, ELM 512.311b).`
+        });
+      }
+    }
+  }
+
+  return warnings;
 }
 
 function latestProjectionDate() {
