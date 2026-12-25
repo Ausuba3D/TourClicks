@@ -1,6 +1,6 @@
-# TourClicks 2.2 Pure PWA (`web/`)
+# TourClicks 2.3 Pure PWA (`web/`)
 
-`web/` contains the standalone, zero-backend Progressive Web App (**PWA / WebAPK**) source for **TourClicks 2.2.0**, deployed via GitHub Pages to **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)**.
+`web/` contains the standalone, zero-backend Progressive Web App (**PWA / WebAPK**) source, built-in **App Wiki** (`wiki/`), and AI discovery metadata (`llms.txt`) for **TourClicks 2.3.0**, deployed via GitHub Pages to **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourClicks/)**.
 
 ## Module Overview
 

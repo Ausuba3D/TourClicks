@@ -13,7 +13,17 @@ const REQUIRED = [
   'google494879c3fad4dd59.html',
   'robots.txt',
   'sitemap.xml',
+  'llms.txt',
   'manifest.webmanifest',
+  'wiki/wiki.css',
+  'wiki/index.html',
+  'wiki/hundredths-and-tours.html',
+  'wiki/overtime-and-postal-week.html',
+  'wiki/city-carriers-t6-cca-ptf.html',
+  'wiki/holidays-and-code-28.html',
+  'wiki/leave-rollover-epayroll-wwl.html',
+  'wiki/ps-form-1260-and-3971.html',
+  'wiki/ocr-voice-memos-and-steward-reports.html',
   'sw.js',
   'css/theme.css',
   'js/core.js',
@@ -52,13 +62,13 @@ for (const rel of REQUIRED) {
 }
 
 const sha256 = hash.digest('hex');
-const cacheName = `tourclicks-pwa-v2.2.0-${sha256.slice(0, 10)}`;
+const cacheName = `tourclicks-pwa-v2.3.0-${sha256.slice(0, 10)}`;
 let swText = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
 swText = swText.replace(/const CACHE_NAME = ['"][^'"]+['"];/, `const CACHE_NAME = '${cacheName}';`);
 fs.writeFileSync(path.join(OUT, 'sw.js'), swText, 'utf8');
 
 const buildInfo = {
-  web_version: '2.2.0',
+  web_version: '2.3.0',
   architecture: 'pure-pwa-webapk',
   cache_name: cacheName,
   bundle_sha256: sha256,
@@ -71,6 +81,8 @@ const buildInfo = {
     'Code 58 Paid Holiday Leave, Code 57 Holiday Work & Code 28/106 AL Exchange',
     'Verified ePayroll Checkpoint, Discrepancy Detective, Auto Leave Rollover & Wounded Warrior Leave',
     'Optional live Retirement Countdown (Y/M/D/H/M/S, Pay Periods & Scheduled Workdays)',
+    'City Carrier, T-6 5-route swing, CCA/PTF 12h & 360-day term, 093 No-Lunch, and offline Timeline Voice Memos',
+    'Built-in GitHub Pages App Wiki (/wiki/) and AI discovery (/llms.txt + FAQPage JSON-LD)',
     'Pure-JS PS Form 1260 AcroForm & PS Form 3971 PDF generators + On-device WebAssembly OCR'
   ]
 };

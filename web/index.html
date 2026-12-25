@@ -7,10 +7,10 @@
   <meta name="google-site-verification" content="-GMZPg6SH66tpLS66XApppdQmbttIuXSE0wkZFceGE0" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="Ausuba3D" />
-  <meta name="description" content="TourClicks — Free local-first USPS timecard PWA, hundredths time calculator (0.01 hr = 36s), fillable PS Form 1260 &amp; PS Form 3971 PDF generator, Postal Week 40h/56h overtime tracker, FMLA &amp; leave accrual tracker, and on-device LiteBlue OCR comparison." />
-  <meta name="keywords" content="TourClicks, USPS hundredths calculator, USPS time converter, fillable PS Form 1260 PDF, PS Form 3971 PDF generator, postal timecard app, USPS pay period calendar, USPS penalty overtime tracker, USPS FMLA tracker, LiteBlue virtual timecard OCR, Ausuba3D" />
+  <meta name="description" content="TourClicks — Free offline USPS timecard PWA, hundredths time calculator (0.01 hr = 36s), NALC 6-week rotating SDO &amp; T-6 route calendar, CCA 12h/360-day tracker, PS Form 1260 &amp; 3971 PDFs, PS Form 3996/1571 logs, Wounded Warrior Leave, and on-device LiteBlue OCR." />
+  <meta name="keywords" content="TourClicks, USPS hundredths calculator, USPS time converter, NALC rotating day off calendar, USPS color coded SDO calendar, T-6 carrier technician schedule, CCA 360 day break tracker, USPS 093 no lunch, fillable PS Form 1260 PDF, PS Form 3971 PDF generator, PS Form 3996 tracker, PS Form 1571 log, USPS penalty overtime tracker, USPS Wounded Warrior Leave, LiteBlue virtual timecard OCR, Ausuba3D" />
   <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/" />
-  <meta name="app-version" content="2.2.0" />
+  <meta name="app-version" content="2.3.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="TourClicks" />
@@ -42,7 +42,7 @@
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Android, iOS, Windows, macOS, Linux, ChromeOS",
       "browserRequirements": "Requires modern browser with IndexedDB and JavaScript",
-      "softwareVersion": "2.2.0",
+      "softwareVersion": "2.3.0",
       "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
@@ -66,6 +66,46 @@
         "name": "Ausuba3D",
         "url": "https://github.com/Ausuba3D/TourClicks"
       }
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do USPS hundredths of an hour (clicks) convert to regular clock time?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Under USPS Handbook F-21, each hour is divided into 100 clicks where 0.01 hour equals 36 seconds, 0.10 hour equals 6 minutes, 0.25 equals 15 minutes, 0.50 equals 30 minutes, and 0.75 equals 45 minutes. TourClicks converts between USPS hundredths and AM/PM clock time automatically on every punch and in its 2-way calculator."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does TourClicks support NALC 6-week rotating SDO calendars, T-6 routes, and CCA/PTF schedules?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. City Carriers can enter a single known Mon-Sat rotating SDO anchor date to project the 6-week color-coded SDO cycle (including 3-day Friday-Sunday long weekends), map a T-6 5-route swing with manual overrides, log PS Form 3996, Bump/Pivot, and PS Form 1571 entries, and track CCA/PTF 12-hour daily limits, Posted Schedule Proofs, and 360-day terms with 5-day break-in-service countdowns."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can TourClicks generate fillable PS Form 1260 and PS Form 3971 PDFs offline?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. TourClicks generates authentic 2-page interactive fillable PS Form 1260 (March 1993) and audited PS Form 3971 PDFs 100% locally on your phone or computer with zero cloud uploads, including optional EIN masking."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does TourClicks require a login or upload my LiteBlue screenshots or EIN to a server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. TourClicks is 100% free, offline-first, and stores all timecards, leave records, voice memos, photos, and WebAssembly OCR results strictly inside your device's local IndexedDB storage with zero accounts and zero telemetry."
+          }
+        }
+      ]
     }
   </script>
   <script>
@@ -93,7 +133,7 @@
           <h1>TourClicks</h1>
           <span class="pp-badge-header tabular" id="headerPpBadge">PP01-WK1</span>
         </div>
-        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.2.0</div>
+        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.3.0</div>
       </div>
       <div class="header-actions">
         <button type="button" class="header-timer-pill tabular hidden no-print" id="headerTimerPill" title="Jump to active timer">
@@ -143,7 +183,7 @@
               </span>
               <span class="header-menu-copy">
                 <b>About TourClicks</b>
-                <small>v2.2.0 · App info, storage &amp; privacy</small>
+                <small>v2.3.0 · App info, storage &amp; privacy</small>
               </span>
             </button>
             <button type="button" class="header-menu-item" id="themeToggleBtn" role="menuitem">
@@ -279,6 +319,12 @@
 
           <!-- Active Holiday / Designated Holiday & Compensation Election Banner -->
           <div class="holiday-banner hidden no-print" id="todayHolidayBanner" role="region" aria-label="Holiday and compensation status"></div>
+
+          <!-- Carrier-Only Assignment, Route Override & Quick-Log Hub (Hidden in Standard Profile) -->
+          <div class="carrier-today-hub hidden no-print" id="carrierTodayHub" role="region" aria-label="City Carrier route and quick logs"></div>
+
+          <!-- CCA / PTF Flexible Scheduling Guards: 12-Hour Limit, 360-Day Term & Schedule Proof (Hidden outside CCA/PTF) -->
+          <div class="flex-carrier-guard hidden no-print" id="flexCarrierGuardCard" role="region" aria-label="Flexible carrier scheduling guards"></div>
 
           <!-- Big, Centered Hero Next-Punch Action Bar -->
           <div class="hero-punch-bar centered-hero no-print" id="heroPunchBar">
@@ -630,20 +676,33 @@
     <section class="view" id="calendar">
       <div class="card">
         <div class="calendar-head">
-          <button type="button" class="btn small secondary no-print" id="prevMonth">← Previous</button>
-          <h2 id="calendarTitle" style="margin:0"></h2>
-          <button type="button" class="btn small secondary no-print" id="nextMonth">Next →</button>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn small secondary no-print" id="prevMonth" aria-label="Previous month">←</button>
+            <h2 id="calendarTitle" style="margin:0"></h2>
+            <button type="button" class="btn small secondary no-print" id="nextMonth" aria-label="Next month">→</button>
+          </div>
+          <div class="row no-print" style="gap:6px">
+            <button type="button" class="btn small outline" id="calTodayBtn">Today</button>
+            <input id="calendarMonthPicker" type="month" class="cal-month-picker" aria-label="Jump to month and year" />
+          </div>
         </div>
+
+        <!-- Carrier / Rotating SDO & CCA Glance Strip (Hidden in Fixed Standard Mode) -->
+        <div class="calendar-carrier-glance hidden no-print" id="calendarCarrierGlance"></div>
+
         <div class="calendar-grid" id="calendarGrid"></div>
         <div class="calendar-legend">
           <span><i class="legend-swatch legend-gold"></i>Alternating pay period</span>
           <span><i class="legend-swatch legend-holiday"></i>Holiday / designated</span>
           <span><i class="legend-swatch legend-payday"></i>Pay day</span>
+          <span class="hidden" id="calLegendSdo"><i class="legend-swatch legend-sdo"></i>Rotating SDO</span>
+          <span class="hidden" id="calLegendBis"><i class="legend-swatch legend-bis"></i>5-day break in service</span>
           <span><i class="dot work"></i> Worked</span>
           <span><i class="dot late"></i> Late</span>
           <span><i class="dot leave"></i> Leave</span>
           <span><i class="dot fmla"></i> FMLA / renewal</span>
           <span><i class="dot note"></i> Note / attachment</span>
+          <span class="hidden" id="calLegendCarrierLog"><i class="dot carrier"></i> 3996 / Pivot / 1571</span>
         </div>
         <div class="footer-note">Displays Sunday through Saturday. USPS pay periods begin on Saturday and end on Friday; a PP badge marks the first Saturday of each pay period.</div>
 
@@ -717,6 +776,18 @@
             </label>
             <input class="hidden" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" id="entryImages" multiple type="file" />
             <div class="smalltext muted" id="entryImagesLabel" style="margin-top:5px">Images are compressed locally before storage.</div>
+          </div>
+          <div class="voice-memo-box no-print" id="voiceMemoBox">
+            <div class="row between" style="gap:6px">
+              <label style="margin:0">Personal voice memo (offline · max 3:00)</label>
+              <span class="voice-rec-timer tabular hidden" id="voiceMemoTimer"><span class="pulse-dot"></span> <span id="voiceMemoTimerText">0:00</span></span>
+            </div>
+            <div class="row" style="margin-top:6px;gap:6px">
+              <button type="button" class="btn small secondary" id="recordVoiceBtn">🎤 Record voice memo</button>
+              <button type="button" class="btn small outline hidden" id="dictateTextBtn" title="Transcribe speech directly into the Note box">Dictate to text</button>
+            </div>
+            <div id="pendingAudioMemosList" class="voice-memo-list"></div>
+            <div class="smalltext muted" style="margin-top:5px">For personal post-event voice notes only — do not secretly record supervisors, coworkers, or postal customers on USPS property.</div>
           </div>
           <button type="button" class="btn no-print" id="addEntry" style="margin-top:10px;width:100%">Add timestamped entry</button>
         </div>
@@ -1183,24 +1254,118 @@
       </div>
     </section>
 
-    <!-- ==================== 7. SETTINGS VIEW (Accessed via Top Bar Gear Icon) ==================== -->
+    <!-- ==================== 7. SETTINGS VIEW (Organized into 4 Focused Tabs) ==================== -->
     <section class="view" id="settings">
-      <div class="row between" style="margin-bottom:12px">
-        <div>
-          <h2>Settings &amp; data backup</h2>
-          <div class="section-sub">Configure employee profile, postal weekly schedule, leave baselines, PS Form 3971 defaults, and local backups.</div>
-        </div>
-        <div class="field small" style="min-width:190px">
-          <label for="setUiModeSelect">App interface density</label>
-          <select id="setUiModeSelect">
-            <option value="simple">Simple view (recommended)</option>
-            <option value="full">Full view (all fields &amp; metrics)</option>
-          </select>
-        </div>
+      <div style="margin-bottom:10px">
+        <h2>Settings &amp; data backup</h2>
+        <div class="section-sub">Cleanly grouped into Setup, Postal Rules, Extras &amp; Backup, and About &amp; Help.</div>
+      </div>
+
+      <div class="subview-tabs no-print" id="settingsSubNav" role="tablist" aria-label="Settings sections">
+        <button type="button" class="subview-tab active" data-settings-tab="setup">My Setup</button>
+        <button type="button" class="subview-tab" data-settings-tab="rules">Postal Rules</button>
+        <button type="button" class="subview-tab" data-settings-tab="backup">Extras &amp; Backup</button>
+        <button type="button" class="subview-tab" data-settings-tab="about">About &amp; Help</button>
       </div>
 
       <div class="grid">
-        <details class="settings-panel span-12" id="employeeProfilePanel">
+        <details class="settings-panel span-12 subview-pane" id="craftRoleSettingsPanel" data-settings-pane="setup" open>
+          <summary><b>Craft / role profile &amp; carrier scheduling</b><span class="settings-summary" id="craftRoleSummary">Standard / Other</span></summary>
+          <div class="accordion-body">
+            <div class="callout info">Choose <b>Standard / Other</b> for Maintenance, Clerk, or Mail Handler tours, or select a <b>City Carrier</b> profile to unlock 6-week rotating SDO calendars, T-6 5-route swing mapping, 3996 / Pivot / 1571 quick-logs, or CCA/PTF 12-hour &amp; 360-day guardrails.</div>
+            <div class="row">
+              <div class="field">
+                <label for="setCraftRole">Active craft / role profile</label>
+                <select id="setCraftRole">
+                  <option value="standard">Standard / Other (Maintenance · Clerk / T-7 · Mail Handler)</option>
+                  <option value="carrier_regular">Regular City Carrier (Fixed Route + Rotating or Fixed SDO)</option>
+                  <option value="carrier_t6">T-6 Technician (5-Route Swing + Rotating or Fixed SDO)</option>
+                  <option value="carrier_cca">CCA — City Carrier Assistant (Flexible + 12h Limit + 360-Day Term)</option>
+                  <option value="carrier_ptf">PTF — Part-Time Flexible Carrier (Flexible + 12h Limit)</option>
+                </select>
+              </div>
+              <div class="field" id="scheduleModeFieldWrap">
+                <label for="setScheduleMode">N/S day pattern</label>
+                <select id="setScheduleMode">
+                  <option value="auto">Auto (Default for selected role)</option>
+                  <option value="rotating">6-Week Rotating SDO Calendar (NALC / Rotating Clerk / T-7)</option>
+                  <option value="fixed">Fixed Weekly N/S Days (Non-Rotating Station)</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="inline-check hidden" id="autoLunchCarrierWrap" style="margin-top:8px">
+              <input id="setAutoLunchCarrier" type="checkbox" checked />
+              <span>Auto-deduct 30m lunch past 6.00h when OL/IL are unpunched (TACS / ELM 432.33 — override any day with 1-tap <b>093 No-Lunch</b>)</span>
+            </label>
+
+            <!-- Regular Carrier & T-6: 6-Week Rotating SDO Configuration -->
+            <div class="carrier-settings-subbox hidden" id="rotatingSdoConfigBox">
+              <h3 style="margin:0 0 6px;font-size:13.5px">6-Week Rotating Days Off (SDO)</h3>
+              <div class="smalltext muted" style="margin-bottom:8px">Pick any known <b>Monday–Saturday</b> rotating day off from your NALC calendar (past, current, or future). TourClicks projects your full 6-week cycle (including Friday–Sunday long weekends) automatically across all years.</div>
+              <div class="row">
+                <div class="field">
+                  <label for="setSdoAnchorDate">Known Mon–Sat SDO anchor date</label>
+                  <input id="setSdoAnchorDate" type="date" />
+                </div>
+                <div class="field small" id="setRegularRouteField">
+                  <label for="setRegularRouteId">Assigned Route ID</label>
+                  <input id="setRegularRouteId" placeholder="e.g. 14 or 0214" maxlength="12" />
+                </div>
+                <div class="field small">
+                  <label for="setSdoColor">Calendar SDO color</label>
+                  <select id="setSdoColor">
+                    <option value="sky">Sky Blue</option>
+                    <option value="amber">Gold / Yellow</option>
+                    <option value="emerald">Green</option>
+                    <option value="rose">Red / Rose</option>
+                    <option value="violet">Purple / Violet</option>
+                  </select>
+                </div>
+                <div class="field tiny">
+                  <label for="setSdoGroup">Group (opt.)</label>
+                  <input id="setSdoGroup" placeholder="A–F" maxlength="12" />
+                </div>
+              </div>
+              <div class="smalltext tabular" id="settingsSdoPreview" style="margin-top:8px"></div>
+            </div>
+
+            <!-- T-6 Technician Only: 5-Route Swing String Mapping -->
+            <div class="carrier-settings-subbox hidden" id="t6RouteConfigBox">
+              <h3 style="margin:0 0 4px;font-size:13.5px">T-6 5-Route Swing String</h3>
+              <div class="smalltext muted" style="margin-bottom:8px">Map the 5 routes on your T-6 string. Slot 1–5 correspond to the regular routes whose rotating SDOs fall 1 to 5 days after your own rotating SDO (e.g. Tue–Sat on your Monday-SDO week):</div>
+              <div class="t6-route-grid">
+                <div class="field"><label for="setT6Route1" id="lblT6Slot1">Swing Slot 1 (Tue on Mon-SDO wk)</label><input id="setT6Route1" placeholder="Route 1" maxlength="12" /></div>
+                <div class="field"><label for="setT6Route2" id="lblT6Slot2">Swing Slot 2 (Wed on Mon-SDO wk)</label><input id="setT6Route2" placeholder="Route 2" maxlength="12" /></div>
+                <div class="field"><label for="setT6Route3" id="lblT6Slot3">Swing Slot 3 (Thu on Mon-SDO wk)</label><input id="setT6Route3" placeholder="Route 3" maxlength="12" /></div>
+                <div class="field"><label for="setT6Route4" id="lblT6Slot4">Swing Slot 4 (Fri on Mon-SDO wk)</label><input id="setT6Route4" placeholder="Route 4" maxlength="12" /></div>
+                <div class="field"><label for="setT6Route5" id="lblT6Slot5">Swing Slot 5 (Sat on Mon-SDO wk)</label><input id="setT6Route5" placeholder="Route 5" maxlength="12" /></div>
+              </div>
+            </div>
+
+            <!-- CCA & PTF Only: Flexible Guardrails & 360-Day Term -->
+            <div class="carrier-settings-subbox hidden" id="flexCarrierConfigBox">
+              <h3 style="margin:0 0 4px;font-size:13.5px">Flexible Carrier Guardrails (CCA / PTF)</h3>
+              <label class="inline-check">
+                <input id="setLimitIncludeLunch" type="checkbox" checked />
+                <span>Include meal period in 12-hour daily limit (ELM 432.32: 11.50h work + 0.50h lunch = 12.00h total clock span)</span>
+              </label>
+              <div class="row hidden" id="ccaTermFieldWrap" style="margin-top:8px">
+                <div class="field small">
+                  <label for="setCcaStartDate">CCA 360-day appointment start date</label>
+                  <input id="setCcaStartDate" type="date" />
+                </div>
+                <div class="field">
+                  <div class="smalltext tabular" id="settingsCcaTermPreview" style="padding-top:18px">Enter your appointment start date to track Day 360 and your 5-day break in service.</div>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="btn" id="saveCraftRoleBtn" style="margin-top:10px">Save craft profile</button>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12 subview-pane" id="employeeProfilePanel" data-settings-pane="setup">
           <summary><b>Employee &amp; installation profile</b><span class="settings-summary" id="profileSummary">Optional report &amp; 3971 header</span></summary>
           <div class="accordion-body">
             <div class="profile-grid">
@@ -1229,7 +1394,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="weeklySchedulePanel">
+        <details class="settings-panel span-12 subview-pane" id="weeklySchedulePanel" data-settings-pane="setup">
           <summary><b>Weekly schedule (Sat–Fri)</b><span class="settings-summary" id="scheduleSummary"></span></summary>
           <div class="accordion-body">
             <div class="callout info">Pick a 1-tap Tour preset (or customize below) and tap your regular <b>N/S days off</b>.</div>
@@ -1255,7 +1420,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="accrualSettingsPanel">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="accrualSettingsPanel" data-settings-pane="rules" open>
           <summary><b>Leave accrual, rollover &amp; Wounded Warrior rules</b><span class="settings-summary" id="accrualSummary"></span></summary>
           <div class="accordion-body">
             <div class="callout info">Configure your employee category, carryover cap, and optional Wounded Warrior Leave so TourClicks rolls over new USPS Leave Years automatically. To set or re-sync your current balances at any time, use <b>Sync / Check with ePayroll</b> on the Leave tab.</div>
@@ -1351,7 +1516,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="holidayPolicyPanel">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="holidayPolicyPanel" data-settings-pane="rules">
           <summary><b>Holiday &amp; designated holiday rules</b><span class="settings-summary" id="holidayPolicySummary">Career · 8.00h Code 58</span></summary>
           <div class="accordion-body">
             <div class="callout info">Controls automatic Paid Holiday Leave (<b>Code 58</b>) when off on a holiday, schedule-aware Designated Holiday shifting (ELM 434.411), and default Holiday-to-AL Leave Exchange codes (<b>Code 28 / 106</b>).</div>
@@ -1359,14 +1524,22 @@
               <div class="field">
                 <label for="setHolidayLeaveMode">Unworked holiday pay / hours (Code 58)</label>
                 <select id="setHolidayLeaveMode">
-                  <option value="auto">Auto — Career gets Paid Holiday Leave (58); Noncareer manual</option>
+                  <option value="auto">Auto — Career gets 11 paid holidays; CCA/PSE gets 6 paid holidays by office size</option>
                   <option value="always">Always auto-register Paid Holiday Leave (58)</option>
                   <option value="off">Manual only (0.00 h unless recorded)</option>
                 </select>
               </div>
               <div class="field small">
-                <label for="setDefaultHolidayHours">Default Code 58 hours</label>
+                <label for="setDefaultHolidayHours">Career Code 58 hours</label>
                 <input id="setDefaultHolidayHours" type="number" min="0" max="24" step="0.01" value="8" />
+              </div>
+              <div class="field small">
+                <label for="setNoncareerOfficeSize">CCA / PSE office size (6 hols)</label>
+                <select id="setNoncareerOfficeSize">
+                  <option value="large">Large / 200-Workyear (8.00h)</option>
+                  <option value="medium" selected>Standard Office (6.00h)</option>
+                  <option value="small">POStPlan Small Office (4.00h)</option>
+                </select>
               </div>
               <div class="field">
                 <label for="setDefaultExchangeCode">Default AL Exchange code</label>
@@ -1384,7 +1557,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="retirementSettingsPanel">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="retirementSettingsPanel" data-settings-pane="backup">
           <summary><b>Optional retirement countdown</b><span class="settings-summary" id="retirementSettingsSummary">Off</span></summary>
           <div class="accordion-body">
             <div class="callout info">Displays a live ticking countdown (<b>Years · Months · Days · HH:MM:SS</b>), <b>Pay Periods</b> remaining, and <b>Scheduled Workdays</b> remaining (automatically excluding your regular N/S days and USPS holidays).</div>
@@ -1417,7 +1590,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="ps3971DefaultsPanel">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="ps3971DefaultsPanel" data-settings-pane="rules">
           <summary><b>PS Form 3971 defaults</b><span class="settings-summary">Optional auto-fill</span></summary>
           <div class="accordion-body">
             <div class="row">
@@ -1431,7 +1604,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="premiumSettingsPanel" data-settings-pane="rules">
           <summary><b>Premium calculation &amp; December exclusion</b><span class="settings-summary">Optional</span></summary>
           <div class="accordion-body">
             <div class="row">
@@ -1443,7 +1616,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="payAnchorsPanel" data-settings-pane="rules">
           <summary><b>Pay-period anchors</b><span class="settings-summary">Annual setup</span></summary>
           <div class="accordion-body">
             <div class="row">
@@ -1457,7 +1630,7 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" open>
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="backupSettingsPanel" data-settings-pane="backup" open>
           <summary><b>Data, backup &amp; migration</b><span class="settings-summary" id="lastBackupSummary">Local IndexedDB</span></summary>
           <div class="accordion-body">
             <div class="row">
@@ -1470,12 +1643,30 @@
               <button type="button" class="btn outline" id="rerunSetup">Run setup wizard</button>
               <button type="button" class="btn danger" id="clearData">Erase all local data</button>
             </div>
+            <label class="inline-check" style="margin-top:8px">
+              <input id="setBackupIncludeAudio" type="checkbox" checked />
+              <span>Include Timeline voice memos in JSON backups (uncheck for smaller text-only backups)</span>
+            </label>
             <div class="smalltext muted" id="backupExportStatus" role="status" style="margin-top:8px"></div>
             <div class="footer-note">Moving from an older Android APK? Tap <b>Export backup</b> in the old app, then tap <b>Import JSON backup</b> here — 100% of your days, leave, FMLA cases, photos, and settings transfer over.</div>
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="supportSettingsPanel">
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="interfaceSettingsPanel" data-settings-pane="backup">
+          <summary><b>Interface density &amp; display</b><span class="settings-summary">Simple / Full</span></summary>
+          <div class="accordion-body">
+            <div class="field small" style="min-width:220px">
+              <label for="setUiModeSelect">App interface density</label>
+              <select id="setUiModeSelect">
+                <option value="simple">Simple view (recommended)</option>
+                <option value="full">Full view (all fields &amp; metrics)</option>
+              </select>
+            </div>
+            <div class="footer-note">You can also toggle Simple / Full anytime from the compact badge in the top bar.</div>
+          </div>
+        </details>
+
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="supportSettingsPanel" data-settings-pane="about">
           <summary><b>Support &amp; distribution</b><span class="settings-summary">Ausuba3D</span></summary>
           <div class="accordion-body">
             <div class="social-support-grid">
@@ -1519,13 +1710,13 @@
           </div>
         </details>
 
-        <details class="settings-panel span-12" id="aboutSettingsPanel">
-          <summary><b>About TourClicks</b><span class="settings-summary tabular" id="aboutVersionSummary">v2.2.0 · Pure PWA</span></summary>
+        <details class="settings-panel span-12 subview-pane hidden-pane" id="aboutSettingsPanel" data-settings-pane="about" open>
+          <summary><b>About TourClicks</b><span class="settings-summary tabular" id="aboutVersionSummary">v2.3.0 · Pure PWA</span></summary>
           <div class="accordion-body">
             <div class="about-hero-box">
               <img alt="TourClicks app icon" class="about-hero-icon" src="icons/tourclicks-icon.png" />
               <div class="about-hero-copy">
-                <div class="about-hero-title">TourClicks <span class="tag tabular" id="aboutBadgeVersion">v2.2.0</span></div>
+                <div class="about-hero-title">TourClicks <span class="tag tabular" id="aboutBadgeVersion">v2.3.0</span></div>
                 <div class="smalltext muted">Your tour. Your time. · Privacy-first USPS Timecard, Hundredths, Leave, FMLA &amp; Fillable Forms PWA</div>
                 <div class="about-hero-badges">
                   <span class="tag status-work">100% Local-First</span>
@@ -1538,11 +1729,11 @@
             <div class="about-meta-grid">
               <div class="about-meta-card">
                 <span>Version &amp; Build</span>
-                <b class="tabular" id="aboutAppVersion">TourClicks v2.2.0 · Pure PWA</b>
+                <b class="tabular" id="aboutAppVersion">TourClicks v2.3.0 · Pure PWA</b>
               </div>
               <div class="about-meta-card">
                 <span>Local Database &amp; Schema</span>
-                <b class="tabular" id="aboutDbSchema">IndexedDB (janus-timebook-db · Schema v8)</b>
+                <b class="tabular" id="aboutDbSchema">IndexedDB (janus-timebook-db · Schema v9)</b>
               </div>
               <div class="about-meta-card">
                 <span>Offline &amp; Storage Status</span>
@@ -1574,7 +1765,8 @@
             </div>
 
             <div class="row" style="margin-top:12px">
-              <button type="button" class="btn small" id="aboutExportBackupBtn">Download JSON backup</button>
+              <a class="btn small" href="wiki/" target="_blank" rel="noopener">Open App Wiki &amp; Help Guide</a>
+              <button type="button" class="btn small secondary" id="aboutExportBackupBtn">Download JSON backup</button>
               <button type="button" class="btn small secondary" id="aboutOpenSupportBtn">Support &amp; links</button>
               <button type="button" class="btn small outline" id="aboutReportBugBtn">Report a bug</button>
             </div>
@@ -1779,12 +1971,47 @@
     </div>
     <div class="dialog-body">
       <section class="setup-step active" data-step="0">
-        <div class="setup-welcome">
-          <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:320px;width:100%;height:auto;border-radius:14px;margin:0 auto 14px;display:block;border:1px solid var(--border)" />
-          <h2 style="font-size:20px;margin-bottom:6px">Personal USPS Recordkeeping PWA</h2>
-          <p class="muted" style="max-width:440px;margin:0 auto 14px">Track BT/OL/IL/ET punches, USPS hundredths, weekly 40h/56h overtime, partial leave, PS Form 3971 PDFs, FMLA renewals, and LiteBlue OCR comparisons — completely offline on your device.</p>
-          <div class="callout info" style="text-align:left;margin-bottom:0">TourClicks is an independent Ausuba3D project and is not affiliated with or endorsed by USPS or any labor union.</div>
+        <div class="setup-welcome" style="padding-bottom:6px">
+          <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:290px;width:100%;height:auto;border-radius:14px;margin:0 auto 10px;display:block;border:1px solid var(--border)" />
+          <h2 style="font-size:19px;margin-bottom:4px">Choose Your Craft / Role Profile</h2>
+          <p class="muted smalltext" style="max-width:460px;margin:0 auto 10px">TourClicks stays 100% local &amp; offline on your device. Select your role to tailor your calendar and daily tools (you can change this anytime in Settings):</p>
         </div>
+        <div class="field">
+          <label for="setupCraftRole">Craft / role profile</label>
+          <select id="setupCraftRole">
+            <option value="standard">Standard / Other (Maintenance · Clerk · Mail Handler)</option>
+            <option value="carrier_regular">Regular City Carrier (Fixed Route + 6-Week Rotating SDO)</option>
+            <option value="carrier_t6">T-6 Technician (5-Route Swing + 6-Week Rotating SDO)</option>
+            <option value="carrier_cca">CCA — City Carrier Assistant (Flexible + 12h Limit + 360-Day Term)</option>
+            <option value="carrier_ptf">PTF — Part-Time Flexible Carrier (Flexible + 12h Limit)</option>
+          </select>
+        </div>
+        <div class="carrier-settings-subbox hidden" id="setupCarrierFields" style="margin-top:10px">
+          <div class="row hidden" id="setupRotatingRow">
+            <div class="field">
+              <label for="setupSdoAnchorDate">Known Mon–Sat Rotating SDO</label>
+              <input id="setupSdoAnchorDate" type="date" />
+            </div>
+            <div class="field small" id="setupRegularRouteWrap">
+              <label for="setupRegularRouteId">Route ID</label>
+              <input id="setupRegularRouteId" placeholder="e.g. 14" maxlength="12" />
+            </div>
+          </div>
+          <div class="t6-route-grid hidden" id="setupT6RoutesRow" style="margin-top:8px">
+            <div class="field"><label for="setupT6Route1">Swing 1</label><input id="setupT6Route1" placeholder="Rte 1" maxlength="12" /></div>
+            <div class="field"><label for="setupT6Route2">Swing 2</label><input id="setupT6Route2" placeholder="Rte 2" maxlength="12" /></div>
+            <div class="field"><label for="setupT6Route3">Swing 3</label><input id="setupT6Route3" placeholder="Rte 3" maxlength="12" /></div>
+            <div class="field"><label for="setupT6Route4">Swing 4</label><input id="setupT6Route4" placeholder="Rte 4" maxlength="12" /></div>
+            <div class="field"><label for="setupT6Route5">Swing 5</label><input id="setupT6Route5" placeholder="Rte 5" maxlength="12" /></div>
+          </div>
+          <div class="row hidden" id="setupCcaRow">
+            <div class="field">
+              <label for="setupCcaStartDate">CCA 360-day appointment start date (optional)</label>
+              <input id="setupCcaStartDate" type="date" />
+            </div>
+          </div>
+        </div>
+        <div class="callout info" style="text-align:left;margin-top:10px;margin-bottom:0">TourClicks is an independent Ausuba3D project and is not affiliated with or endorsed by USPS or any labor union.</div>
       </section>
       <section class="setup-step" data-step="1">
         <h2 style="margin-bottom:4px">Regular weekly schedule</h2>
@@ -1843,7 +2070,7 @@
     <div class="dialog-body" style="display:grid;gap:10px">
       <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:280px;width:100%;height:auto;border-radius:12px;border:1px solid var(--border)" />
       <div>
-        <b>TourClicks v2.2.0 — Pure PWA</b>
+        <b>TourClicks v2.3.0 — Pure PWA</b>
         <div class="smalltext muted">Independent personal recordkeeping software by Ausuba3D. 100% free, local-first, and offline — not affiliated with or endorsed by USPS or any labor union.</div>
       </div>
       <a class="btn coffee-cta-btn" href="https://buymeacoffee.com/Ausuba3D" target="_blank" rel="noopener">
@@ -1864,8 +2091,166 @@
           <span>Bug report</span>
         </button>
       </div>
-      <button type="button" class="btn small secondary" id="openAboutPanelBtn" style="width:100%">Full About &amp; App Info (v2.2.0 · Storage &amp; Rules)</button>
+      <div class="row">
+        <a class="btn small secondary" href="wiki/" target="_blank" rel="noopener" style="flex:1">App Wiki &amp; Help</a>
+        <button type="button" class="btn small secondary" id="openAboutPanelBtn" style="flex:1">About &amp; App Info</button>
+      </div>
       <div class="alert"><b>Protect your privacy:</b> Do not email your EIN, FMLA case number, medical records, or unredacted workplace documents.</div>
+    </div>
+  </dialog>
+
+  <!-- Carrier Quick-Log Modal (PS Form 3996, Bump/Pivot, PS Form 1571) -->
+  <dialog id="carrierLogDialog">
+    <div class="dialog-head">
+      <span id="carrierLogDialogTitle">Carrier Quick-Log</span>
+      <button type="button" class="header-icon-btn" id="closeCarrierLogDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body" style="display:grid;gap:10px">
+      <input type="hidden" id="clogEditId" value="" />
+      <input type="hidden" id="clogType" value="form_3996" />
+      <div class="row">
+        <div class="field small">
+          <label for="clogDate">Date</label>
+          <input id="clogDate" type="date" />
+        </div>
+        <div class="field small">
+          <label for="clogRouteId" id="clogRouteLabel">Route ID</label>
+          <input id="clogRouteId" placeholder="e.g. 14" maxlength="16" />
+        </div>
+      </div>
+
+      <!-- PS Form 3996 Fields -->
+      <div id="clog3996Fields" style="display:grid;gap:9px">
+        <div>
+          <label for="clogRequestedMinutes">Estimated overtime / auxiliary assistance (minutes)</label>
+          <div class="preset-chip-bar" data-clog-min-target="clogRequestedMinutes" style="margin:4px 0 6px">
+            <button type="button" class="preset-chip" data-min-val="30">30m (0.50h)</button>
+            <button type="button" class="preset-chip" data-min-val="45">45m (0.75h)</button>
+            <button type="button" class="preset-chip" data-min-val="60">60m (1.00h)</button>
+            <button type="button" class="preset-chip" data-min-val="90">90m (1.50h)</button>
+            <button type="button" class="preset-chip" data-min-val="120">120m (2.00h)</button>
+          </div>
+          <input id="clogRequestedMinutes" type="number" min="1" max="480" step="1" placeholder="60" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="clogStatus">Management decision / status</label>
+            <select id="clogStatus">
+              <option value="pending">Pending</option>
+              <option value="approved">Approved (Overtime)</option>
+              <option value="approved_aux">Approved (Auxiliary Street Help)</option>
+              <option value="partial">Approved Partial</option>
+              <option value="denied">Denied</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="clog3996Reason">Primary reason</label>
+            <input id="clog3996Reason" placeholder="Heavy parcels, full coverage, weather..." />
+          </div>
+        </div>
+      </div>
+
+      <!-- Bump / Pivot Fields -->
+      <div id="clogPivotFields" class="hidden" style="display:grid;gap:9px">
+        <div>
+          <label for="clogDurationMinutes">Split / pivot duration (minutes)</label>
+          <div class="preset-chip-bar" data-clog-min-target="clogDurationMinutes" style="margin:4px 0 6px">
+            <button type="button" class="preset-chip" data-min-val="30">30m (0.50h)</button>
+            <button type="button" class="preset-chip" data-min-val="45">45m (0.75h)</button>
+            <button type="button" class="preset-chip" data-min-val="60">60m (1.00h)</button>
+            <button type="button" class="preset-chip" data-min-val="90">90m (1.50h)</button>
+            <button type="button" class="preset-chip" data-min-val="120">120m (2.00h)</button>
+          </div>
+          <input id="clogDurationMinutes" type="number" min="1" max="480" step="1" placeholder="60" />
+        </div>
+        <div class="field">
+          <label for="clogOvertimeMode">8-hour vs. overtime classification</label>
+          <select id="clogOvertimeMode">
+            <option value="within_8">Undertime / Completed within 8 hours</option>
+            <option value="overtime">Completed in Overtime</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- PS Form 1571 Fields -->
+      <div id="clog1571Fields" class="hidden" style="display:grid;gap:9px">
+        <div class="row">
+          <div class="field">
+            <label for="clogMailType">Mail type curtailed / brought back</label>
+            <input id="clogMailType" placeholder="Flats, DPS, Marketing Mail, Parcels..." />
+          </div>
+          <div class="field small">
+            <label for="clogMailQuantity">Quantity</label>
+            <input id="clogMailQuantity" placeholder="e.g. 1.5 ft / 2 trays" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="clog1571Reason">Reason for curtailment</label>
+            <input id="clog1571Reason" placeholder="12h limit, instructed to return by ET, safety/dark..." />
+          </div>
+          <div class="field">
+            <label for="clogInstructionStatus">Management instruction status</label>
+            <select id="clogInstructionStatus">
+              <option value="instructed_signed">Instructed by supervisor (1571 submitted / signed)</option>
+              <option value="submitted_pending">1571 submitted — copy requested</option>
+              <option value="verbal_instruction">Verbal instruction from supervisor</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="field" id="clogPhotoWrap">
+        <label>Signed copy / form photo (optional, stored locally)</label>
+        <div class="row" style="gap:6px">
+          <label class="file-drop-label" for="clogPhotoInput" style="flex:1;min-height:38px;padding:6px 10px">
+            <span id="clogPhotoLabel">+ Attach photo of signed 3996 / 1571</span>
+          </label>
+          <button type="button" class="btn small outline hidden" id="clogPhotoClearBtn">Remove</button>
+        </div>
+        <input class="hidden" id="clogPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" />
+        <img id="clogPhotoPreview" alt="Form photo preview" class="hidden" style="max-height:140px;max-width:100%;border-radius:10px;border:1px solid var(--border);margin-top:6px;object-fit:contain" />
+      </div>
+
+      <div class="field">
+        <label for="clogNotes">Notes / loops / supervisor details (optional)</label>
+        <textarea id="clogNotes" rows="2" placeholder="Record relay numbers, supervisor instructions, or copy status."></textarea>
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="btn outline" id="cancelCarrierLogBtn">Cancel</button>
+        <button type="button" class="btn" id="saveCarrierLogBtn">Save quick-log</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- CCA / PTF Posted Schedule Proof Modal -->
+  <dialog id="scheduleProofDialog">
+    <div class="dialog-head">
+      <span>Posted Schedule Proof</span>
+      <button type="button" class="header-icon-btn" id="closeScheduleProofDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body" style="display:grid;gap:10px">
+      <div class="callout info" style="margin:0">Capture or attach a photo of the posted schedule (or record a timestamped note) to document your posted reporting time, N/S day, or last-minute changes offline.</div>
+      <div class="field small">
+        <label for="proofDate">Schedule / work date</label>
+        <input id="proofDate" type="date" />
+      </div>
+      <div class="field">
+        <label>Posted schedule photo (optional, compressed locally)</label>
+        <label class="file-drop-label" for="proofImageInput">
+          <span id="proofImageLabel">+ Take or attach schedule photo (JPG, PNG, WebP)</span>
+        </label>
+        <input class="hidden" id="proofImageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" />
+        <img id="proofImagePreview" alt="Schedule proof preview" class="hidden" style="max-height:160px;max-width:100%;border-radius:10px;border:1px solid var(--border);margin-top:8px;object-fit:contain" />
+      </div>
+      <div class="field">
+        <label for="proofNote">Timestamped note (e.g., posted BT 07:30, NS Wed, supervisor text)</label>
+        <textarea id="proofNote" rows="2" placeholder="Posted Tuesday 2:10 PM: Scheduled off Thursday, BT 08.00 Friday..."></textarea>
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="btn outline" id="cancelScheduleProofBtn">Cancel</button>
+        <button type="button" class="btn" id="saveScheduleProofBtn">Save schedule proof</button>
+      </div>
     </div>
   </dialog>
 

@@ -132,6 +132,15 @@ function switchReportsTab(tab = 'summary') {
   });
 }
 
+function switchSettingsTab(tab = 'setup') {
+  document.querySelectorAll('#settingsSubNav [data-settings-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.settingsTab === tab);
+  });
+  document.querySelectorAll('#settings [data-settings-pane]').forEach(pane => {
+    pane.classList.toggle('hidden-pane', pane.dataset.settingsPane !== tab);
+  });
+}
+
 function setLeaveDurationMode(mode = 'full') {
   const isPartial = mode === 'partial';
   document.getElementById('leaveModeFullBtn')?.classList.toggle('active', !isPartial);
@@ -206,11 +215,19 @@ function renderPostalWeekTracker(date) {
   const status40 = wk.effectiveOt > 0.001
     ? `<span class="week-pill ot-hit">+${wk.effectiveOt.toFixed(2)}h Weekly/Daily OT</span>`
     : `<span><b>${wk.remainingTo40.toFixed(2)}h</b> to 40h OT</span>`;
-  const status56 = wk.excludedWeek
-    ? `<span>Dec POT exclusion active</span>`
-    : wk.over56
-      ? `<span class="week-pill pot-hit">+${wk.effectivePot.toFixed(2)}h Penalty OT</span>`
-      : `<span><b>${wk.remainingTo56.toFixed(2)}h</b> to 56h POT</span>`;
+  let status56 = '';
+  if (wk.npmhuNoPot) {
+    status56 = `<span>NPMHU · 1.5× OT only (no 2.0× POT)</span>`;
+  } else if (wk.excludedWeek) {
+    status56 = `<span>Dec POT exclusion active</span>`;
+  } else if (wk.over56 || wk.effectivePot > 0.001) {
+    status56 = `<span class="week-pill pot-hit">+${wk.effectivePot.toFixed(2)}h Penalty OT${wk.secondNsDayPotBonus > 0.001 ? ' (incl. 2nd NS)' : ''}</span>`;
+  } else {
+    status56 = `<span><b>${wk.remainingTo56.toFixed(2)}h</b> to 56h POT</span>`;
+  }
+  const status60 = wk.over12Or60Hours > 0.001
+    ? `<span class="week-pill pot-hit">Art. 8.4.G (2.5×): +${wk.over12Or60Hours.toFixed(2)}h (&gt;12h/60h)</span>`
+    : (isCarrierRole() && wk.workedHours >= 52 ? `<span><b>${wk.remainingTo60.toFixed(2)}h</b> to 60h limit</span>` : '');
 
   const extras = [];
   if (wk.holidayLeaveOffHours > 0) extras.push(`${wk.holidayLeaveOffHours.toFixed(2)}h Holiday (58)`);
@@ -237,6 +254,7 @@ function renderPostalWeekTracker(date) {
       ${straightLabel}
       ${status40}
       ${status56}
+      ${status60}
     </div>
   `;
 }
@@ -708,9 +726,13 @@ function renderToday() {
   if (workedSub) workedSub.textContent = c.worked == null ? '' : workedParts.sub;
 
   const lunchParts = formatDurationParts(c.lunch);
-  document.getElementById('lunchMetric').textContent = c.lunch == null ? '--' : lunchParts.hrMin;
+  document.getElementById('lunchMetric').textContent = c.lunch == null ? (c.noLunch093 ? '093 No-Lunch' : '--') : lunchParts.hrMin;
   const lunchSub = document.getElementById('lunchMetricSub');
-  if (lunchSub) lunchSub.textContent = c.lunch == null ? '' : lunchParts.sub;
+  if (lunchSub) {
+    lunchSub.textContent = c.autoLunchDeducted
+      ? `${lunchParts.sub} · Auto (ELM 432.33)`
+      : (c.noLunch093 && c.lunch == null ? 'Code 093 · No auto-deduct' : (c.lunch == null ? '' : lunchParts.sub));
+  }
 
   const varParts = varianceDetailParts(c.startVariance);
   const lateEl = document.getElementById('lateMetric');
@@ -740,12 +762,529 @@ function renderToday() {
   }
 
   renderTodayHolidayBanner(date, day, c);
+  renderCarrierTodayHub(date, day);
+  renderFlexCarrierGuard(date, day);
   renderPostalWeekTracker(date);
   renderChronologicalGlance();
   syncLunchOffsetDefault(day, c);
   renderTimers();
   renderRetirementCountdown(true);
   renderAlerts();
+}
+
+let pendingScheduleProofImage = null;
+let pendingCarrierLogPhoto = null;
+let carrierRouteEditorOpen = false;
+
+function formatCarrierLogSummary(item) {
+  const rTxt = item.routeId ? `Rte ${item.routeId}` : '';
+  if (item.type === 'form_3996') {
+    const mins = Number(item.requestedMinutes || 0);
+    const hrs = (mins / 60).toFixed(2);
+    const statusLabels = {
+      pending: 'Pending',
+      approved: 'Approved (OT)',
+      approved_aux: 'Approved (Aux Help)',
+      partial: 'Approved Partial',
+      denied: 'Denied'
+    };
+    const st = statusLabels[item.status] || item.status || 'Pending';
+    const badgeCls = item.status === 'denied' ? 'bad' : (String(item.status || '').startsWith('approved') ? 'status-work' : 'holiday');
+    return {
+      title: `PS Form 3996${rTxt ? ` · ${rTxt}` : ''}`,
+      metric: `${mins}m (${hrs}h)`,
+      badge: st,
+      badgeCls,
+      detail: [item.reason, item.notes].filter(Boolean).join(' — ')
+    };
+  }
+  if (item.type === 'bump_pivot') {
+    const mins = Number(item.durationMinutes || item.requestedMinutes || 0);
+    const hrs = (mins / 60).toFixed(2);
+    const isOt = item.overtimeMode === 'overtime';
+    return {
+      title: `Bump / Pivot${rTxt ? ` · ${rTxt}` : ''}`,
+      metric: `${mins}m (${hrs}h)`,
+      badge: isOt ? 'In Overtime' : 'Within 8 Hours',
+      badgeCls: isOt ? 'holiday' : 'status-work',
+      detail: item.notes || ''
+    };
+  }
+  // form_1571
+  const instrLabels = {
+    instructed_signed: 'Instructed · 1571 Signed',
+    submitted_pending: '1571 Submitted',
+    verbal_instruction: 'Verbal Instruction'
+  };
+  return {
+    title: `PS Form 1571${rTxt ? ` · ${rTxt}` : ''}`,
+    metric: [item.mailQuantity, item.mailType].filter(Boolean).join(' ') || 'Curtailed Mail',
+    badge: instrLabels[item.instructionStatus] || item.instructionStatus || '1571 Logged',
+    badgeCls: 'holiday',
+    detail: [item.reason, item.notes].filter(Boolean).join(' — ')
+  };
+}
+
+function renderCarrierTodayHub(date, day) {
+  const hub = document.getElementById('carrierTodayHub');
+  if (!hub) return;
+  const up = normalizeUserProfile(state.settings?.userProfile);
+  const role = up.craftRole;
+  if (!isCarrierRole(role)) {
+    hub.classList.add('hidden');
+    hub.innerHTML = '';
+    return;
+  }
+  hub.classList.remove('hidden');
+
+  const routeInfo = resolveAssignedRouteForDate(date, up, state.routeOverrides);
+  const sdoMode = effectiveSdoMode(up);
+  const sdo = sdoMode === 'rotating' && up.sdoAnchorDate
+    ? calcRotatingSdoInfo(date, up.sdoAnchorDate)
+    : null;
+
+  let sdoTagHtml = '';
+  if (sdoMode === 'rotating') {
+    if (!up.sdoAnchorDate) {
+      sdoTagHtml = `<button type="button" class="preset-chip" data-open-craft-settings="1">Set 6-Week SDO Anchor ⚙</button>`;
+    } else if (sdo?.isRotatingSdo) {
+      sdoTagHtml = `<span class="tag holiday">${sdo.isLongWeekend ? 'Rotating SDO · 3-Day Long Weekend' : 'Rotating SDO (Day Off)'}${up.sdoGroup ? ` · Grp ${escHtml(up.sdoGroup)}` : ''}</span>`;
+    } else if (sdo?.isSunday) {
+      sdoTagHtml = `<span class="tag status-off">${sdo.isLongWeekend ? 'Sunday N/S · Long Weekend' : 'Sunday N/S'}</span>`;
+    } else {
+      const abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const thisWkSdo = sdo?.sdoWeekday != null ? abbr[sdo.sdoWeekday] : '';
+      sdoTagHtml = `<span class="tag status-work">Workday${thisWkSdo ? ` · Wk SDO: ${thisWkSdo}` : ''}${up.sdoGroup ? ` · Grp ${escHtml(up.sdoGroup)}` : ''}</span>`;
+    }
+  } else if (sdoMode === 'fixed') {
+    const isOff = effectiveScheduleForDate(date).isNonScheduled;
+    sdoTagHtml = isOff
+      ? `<span class="tag status-off">Fixed N/S Day</span>`
+      : `<span class="tag status-work">Fixed Schedule</span>`;
+  } else {
+    sdoTagHtml = `<span class="tag">Flexible Schedule</span>`;
+  }
+
+  let routeText = '';
+  if (role === 'carrier_t6') {
+    if (routeInfo.routeId) {
+      routeText = `Route ${routeInfo.routeId}${routeInfo.swingSlot && !routeInfo.isOverride ? ` (Swing #${routeInfo.swingSlot})` : ''}${routeInfo.isOverride ? ' · Override' : ''}`;
+    } else if (sdo?.isSdo) {
+      routeText = 'SDO (No string route)';
+    } else {
+      routeText = 'Tap Settings to map 5-route string';
+    }
+  } else if (role === 'carrier_regular') {
+    routeText = routeInfo.routeId
+      ? `Route ${routeInfo.routeId}${routeInfo.isOverride ? ' · Override' : ''}`
+      : 'Route not set';
+  } else {
+    routeText = routeInfo.routeId ? `Today: Route ${routeInfo.routeId}` : 'No route tagged today';
+  }
+
+  const t6SwingChips = role === 'carrier_t6'
+    ? [1, 2, 3, 4, 5]
+        .map(slot => String(up.t6RouteMap?.[slot] || '').trim())
+        .filter(Boolean)
+        .map(r => `<button type="button" class="preset-chip" data-quick-route-pick="${escHtml(r)}">Rte ${escHtml(r)}</button>`)
+        .join('')
+    : '';
+
+  const logs = (state.carrierLogs || []).filter(l => l.date === date);
+  const logsHtml = logs.length
+    ? `<div class="carrier-log-list">
+        ${logs.map(item => {
+          const fmt = formatCarrierLogSummary(item);
+          return `
+            <div class="carrier-log-item">
+              <div style="min-width:0;flex:1">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
+                  <b>${escHtml(fmt.title)}</b>
+                  <span class="mono" style="font-weight:750;color:var(--primary-text)">${escHtml(fmt.metric)}</span>
+                  <span class="tag ${fmt.badgeCls}">${escHtml(fmt.badge)}</span>
+                </div>
+                ${fmt.detail ? `<div class="smalltext muted" style="margin-top:2px">${escHtml(fmt.detail)}</div>` : ''}
+              </div>
+              <div class="row" style="gap:5px">
+                ${item.photoDataUrl ? `<button type="button" class="btn small outline" data-view-clog-photo="${escHtml(item.id)}" title="View attached form photo">📷 Photo</button>` : ''}
+                <button type="button" class="btn small secondary" data-edit-carrier-log="${escHtml(item.id)}">Edit</button>
+                <button type="button" class="btn small danger" data-del-carrier-log="${escHtml(item.id)}">×</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>`
+    : '';
+
+  hub.innerHTML = `
+    <div class="carrier-hub-head">
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
+        <span class="tag">${escHtml(CRAFT_ROLE_SHORT[role] || 'Carrier')}</span>
+        ${sdoTagHtml}
+        <span class="carrier-route-pill ${routeInfo.isOverride ? 'is-override' : ''}">${escHtml(routeText)}</span>
+      </div>
+      <div class="row" style="gap:5px">
+        <button type="button" class="btn small outline" data-carrier-toggle-route-edit="1">${routeInfo.routeId ? 'Override route' : 'Set route'}</button>
+        ${routeInfo.isOverride ? `<button type="button" class="btn small secondary" data-carrier-clear-route="1">Reset route</button>` : ''}
+        <button type="button" class="btn small outline" data-open-craft-settings="1" title="Craft &amp; Route Settings">⚙</button>
+      </div>
+    </div>
+
+    <div class="${carrierRouteEditorOpen ? '' : 'hidden'}" id="inlineRouteOverrideBox" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card-subtle)">
+      <div class="row">
+        <div class="field small">
+          <label for="inlineRouteOverrideInput">Route override for ${escHtml(date)}</label>
+          <input id="inlineRouteOverrideInput" value="${escHtml(routeInfo.isOverride ? routeInfo.routeId : (routeInfo.routeId || ''))}" placeholder="e.g. 22" maxlength="12" />
+        </div>
+        ${t6SwingChips ? `<div class="preset-chip-bar" style="margin:16px 0 0">${t6SwingChips}</div>` : ''}
+        <div class="row" style="align-self:flex-end;gap:5px">
+          <button type="button" class="btn small" data-carrier-save-route="1">Apply</button>
+          <button type="button" class="btn small outline" data-carrier-cancel-route="1">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="carrier-quick-actions">
+      <span class="smalltext muted" style="font-weight:750">Quick-Log:</span>
+      <button type="button" class="preset-chip" data-open-carrier-log="form_3996">+ PS Form 3996</button>
+      <button type="button" class="preset-chip" data-open-carrier-log="bump_pivot">+ Bump / Pivot</button>
+      <button type="button" class="preset-chip" data-open-carrier-log="form_1571">+ PS Form 1571</button>
+      <button type="button" class="preset-chip ${day?.noLunch093 ? 'active' : ''}" data-toggle-no-lunch-093="1" title="Toggle TACS Code 093 No-Lunch (disables automatic 30m lunch deduction past 6.00h)">${day?.noLunch093 ? '093 No-Lunch ✓' : '093 No-Lunch'}</button>
+    </div>
+    ${logsHtml}
+  `;
+}
+
+function renderFlexCarrierGuard(date, day) {
+  const host = document.getElementById('flexCarrierGuardCard');
+  if (!host) return;
+  const up = normalizeUserProfile(state.settings?.userProfile);
+  const role = up.craftRole;
+  if (!isFlexibleCarrierRole(role)) {
+    host.className = 'flex-carrier-guard hidden no-print';
+    host.innerHTML = '';
+    return;
+  }
+
+  const isLiveDate = date === todayIso() || (day?.beginTour && !day?.endTour);
+  const lim = calcDaily12HourLimitStatus(day, date, {
+    includeLunch: up.limitIncludeLunch !== false,
+    allowLive: Boolean(isLiveDate),
+    now: new Date()
+  });
+
+  host.className = `flex-carrier-guard no-print${lim.status === 'exceeded' ? ' limit-bad' : lim.status === 'approaching' ? ' limit-warn' : ''}`;
+
+  let limitBadge = `<span class="tag">Stamp BT to monitor 12.00h limit</span>`;
+  if (lim.status === 'exceeded') {
+    limitBadge = `<span class="tag bad">12-Hour Limit Reached / Exceeded (+${Math.round(lim.exceededByMinutes)}m)</span>`;
+  } else if (lim.status === 'approaching') {
+    limitBadge = `<span class="tag holiday">Approaching 12-Hour Limit (${Math.round(lim.remainingMinutes)}m left)</span>`;
+  } else if (lim.status === 'ok') {
+    limitBadge = `<span class="tag status-work">${lim.countedHours.toFixed(2)}h / 12.00h (${Math.round(lim.remainingMinutes)}m remaining)</span>`;
+  }
+
+  const stopTxt = lim.stopClockTime
+    ? `12h Stop-Clock ET: <b>${escHtml(formatClockShort(lim.stopClockTime))}</b> (<span class="mono">${escHtml(lim.stopClockUsps)}</span>)`
+    : 'Stamp BT to calculate 12h Stop-Clock ET';
+  const ruleTxt = lim.includeLunch ? 'Includes meal period (11.50h work + 0.50h lunch)' : 'Worked hours only';
+
+  let ccaTermHtml = '';
+  if (role === 'carrier_cca') {
+    const term = calcCca360TermStatus(up.ccaStartDate, date);
+    if (!term) {
+      ccaTermHtml = `
+        <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <span class="smalltext muted"><b>360-Day CCA Term Tracker:</b> Add your appointment start date to count down to Day 360 &amp; your 5-day break in service.</span>
+          <button type="button" class="btn small outline" data-open-craft-settings="1">Set start date ⚙</button>
+        </div>
+      `;
+    } else if (term.phase === 'in_break') {
+      ccaTermHtml = `
+        <div class="alert" style="margin:0">
+          <b>5-Day Break in Service Active (Day ${term.breakDayNumber} of 5):</b> ${escHtml(term.breakStartDate)} through ${escHtml(term.breakEndDate)}. Reappointment Day 1 starts <b>${escHtml(term.nextTermStartDate)}</b>.
+        </div>
+      `;
+    } else if (term.phase === 'post_break') {
+      ccaTermHtml = `
+        <div class="alert" style="margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <span><b>360-Day Term &amp; 5-Day Break Completed (${escHtml(term.breakEndDate)}).</b></span>
+          <button type="button" class="btn small" data-advance-cca-term="${escHtml(term.nextTermStartDate)}">Start new 360d term (${escHtml(term.nextTermStartDate)})</button>
+        </div>
+      `;
+    } else {
+      const badgeCls = term.isWarningWindow ? 'holiday' : 'status-work';
+      ccaTermHtml = `
+        <div style="padding-top:8px;border-top:1px solid var(--border)">
+          <div class="row between" style="gap:6px">
+            <div style="font-size:12.5px;font-weight:750">CCA 360-Day Term · <span class="tabular">Day ${term.clampedTermDay} of 360</span></div>
+            <span class="tag ${badgeCls} tabular">${term.daysRemaining}d to Day 360 (${escHtml(term.termEndDate)})</span>
+          </div>
+          <div class="smalltext muted tabular" style="margin-top:3px">
+            Upcoming 5-Day Break in Service: <b>${escHtml(term.breakStartDate)}</b> to <b>${escHtml(term.breakEndDate)}</b>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  const proofs = (state.scheduleProofs || []).filter(p => p.date === date);
+  const proofsHtml = proofs.length
+    ? `<div class="proof-thumb-row" style="margin-top:6px">
+        ${proofs.map(p => `
+          <div class="proof-chip">
+            ${p.imageUriOrBlob ? `<button type="button" class="event-image-button" data-view-proof-img="${escHtml(p.id)}" title="View schedule photo"><img src="${p.imageUriOrBlob}" alt="Schedule proof" /></button>` : ''}
+            <div style="max-width:210px;min-width:0">
+              <div style="font-weight:700;font-size:11.5px">Posted Proof · ${new Date(p.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+              ${p.note ? `<div class="smalltext muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(p.note)}</div>` : ''}
+            </div>
+            <button type="button" class="btn small danger" data-del-proof="${escHtml(p.id)}" style="min-height:24px;padding:2px 7px">×</button>
+          </div>
+        `).join('')}
+      </div>`
+    : '';
+
+  host.innerHTML = `
+    <div>
+      <div class="row between" style="gap:6px">
+        <div style="font-size:13px;font-weight:800">12-Hour Daily Work Limit Monitor</div>
+        ${limitBadge}
+      </div>
+      <div class="limit-meter-track">
+        <div class="limit-meter-fill ${lim.status}" style="width:${lim.pct.toFixed(1)}%"></div>
+      </div>
+      <div class="smalltext muted tabular" style="margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+        <span>${stopTxt}</span>
+        <span>${escHtml(ruleTxt)}</span>
+      </div>
+    </div>
+    ${ccaTermHtml}
+    <div style="padding-top:8px;border-top:1px solid var(--border)">
+      <div class="row between" style="gap:6px">
+        <span style="font-size:12.5px;font-weight:750">Posted Schedule Proof (${proofs.length})</span>
+        <button type="button" class="btn small secondary" data-open-schedule-proof="1">+ Attach Schedule Proof</button>
+      </div>
+      ${proofsHtml}
+    </div>
+  `;
+}
+
+function openCarrierLogModal(type = 'form_3996', editId = '') {
+  const dlg = document.getElementById('carrierLogDialog');
+  if (!dlg) return;
+  const date = activeDate();
+  const existing = editId ? (state.carrierLogs || []).find(x => x.id === editId) : null;
+  const activeType = existing ? existing.type : type;
+  const defaultRoute = resolveAssignedRouteForDate(existing ? existing.date : date).routeId;
+
+  document.getElementById('clogEditId').value = existing ? existing.id : '';
+  document.getElementById('clogType').value = activeType;
+  document.getElementById('clogDate').value = existing ? existing.date : date;
+  document.getElementById('clogRouteId').value = existing ? (existing.routeId || '') : (activeType === 'bump_pivot' ? '' : defaultRoute);
+  document.getElementById('clogRouteLabel').textContent = activeType === 'bump_pivot' ? 'Pivot / Split Route ID' : 'Route ID';
+
+  const titles = {
+    form_3996: 'PS Form 3996 — Overtime / Aux Assistance Estimate',
+    bump_pivot: 'Bump / Pivot — Split on Another Route',
+    form_1571: 'PS Form 1571 — Undelivered / Curtailed Mail'
+  };
+  document.getElementById('carrierLogDialogTitle').textContent = titles[activeType] || 'Carrier Quick-Log';
+
+  document.getElementById('clog3996Fields').classList.toggle('hidden', activeType !== 'form_3996');
+  document.getElementById('clogPivotFields').classList.toggle('hidden', activeType !== 'bump_pivot');
+  document.getElementById('clog1571Fields').classList.toggle('hidden', activeType !== 'form_1571');
+
+  document.getElementById('clogRequestedMinutes').value = existing?.requestedMinutes ?? 60;
+  document.getElementById('clogStatus').value = existing?.status || 'pending';
+  document.getElementById('clog3996Reason').value = activeType === 'form_3996' ? (existing?.reason || '') : '';
+
+  document.getElementById('clogDurationMinutes').value = existing?.durationMinutes ?? 60;
+  document.getElementById('clogOvertimeMode').value = existing?.overtimeMode || 'within_8';
+
+  document.getElementById('clogMailType').value = existing?.mailType || '';
+  document.getElementById('clogMailQuantity').value = existing?.mailQuantity || '';
+  document.getElementById('clog1571Reason').value = activeType === 'form_1571' ? (existing?.reason || '') : '';
+  document.getElementById('clogInstructionStatus').value = existing?.instructionStatus || 'instructed_signed';
+
+  document.getElementById('clogNotes').value = existing?.notes || '';
+  const showPhoto = activeType === 'form_3996' || activeType === 'form_1571';
+  document.getElementById('clogPhotoWrap')?.classList.toggle('hidden', !showPhoto);
+  pendingCarrierLogPhoto = existing?.photoDataUrl ? { data: existing.photoDataUrl, name: existing.photoName || 'form-photo.jpg' } : null;
+  const pInp = document.getElementById('clogPhotoInput');
+  if (pInp) pInp.value = '';
+  const pPrev = document.getElementById('clogPhotoPreview');
+  const pLbl = document.getElementById('clogPhotoLabel');
+  const pClr = document.getElementById('clogPhotoClearBtn');
+  if (pendingCarrierLogPhoto) {
+    if (pPrev) { pPrev.src = pendingCarrierLogPhoto.data; pPrev.classList.remove('hidden'); }
+    if (pLbl) pLbl.textContent = `Attached: ${pendingCarrierLogPhoto.name}`;
+    pClr?.classList.remove('hidden');
+  } else {
+    if (pPrev) { pPrev.src = ''; pPrev.classList.add('hidden'); }
+    if (pLbl) pLbl.textContent = `+ Attach photo of signed ${activeType === 'form_1571' ? '1571' : '3996'}`;
+    pClr?.classList.add('hidden');
+  }
+  dlg.showModal();
+}
+
+function saveCarrierLogFromModal() {
+  const editId = document.getElementById('clogEditId').value.trim();
+  const type = document.getElementById('clogType').value;
+  const date = document.getElementById('clogDate').value || activeDate();
+  const routeId = document.getElementById('clogRouteId').value.trim();
+  const notes = document.getElementById('clogNotes').value.trim();
+
+  const record = {
+    id: editId || uid(),
+    date,
+    time: nowTime(),
+    type,
+    routeId,
+    requestedMinutes: null,
+    durationMinutes: null,
+    overtimeMode: '',
+    mailType: '',
+    mailQuantity: '',
+    instructionStatus: '',
+    status: '',
+    reason: '',
+    notes,
+    photoDataUrl: pendingCarrierLogPhoto?.data || '',
+    photoName: pendingCarrierLogPhoto?.name || '',
+    createdAt: new Date().toISOString()
+  };
+
+  if (type === 'form_3996') {
+    const mins = Math.max(1, Math.round(Number(document.getElementById('clogRequestedMinutes').value || 0)));
+    if (!mins) return showToast('Enter estimated overtime minutes for PS Form 3996.', 'warn');
+    record.requestedMinutes = mins;
+    record.status = document.getElementById('clogStatus').value || 'pending';
+    record.reason = document.getElementById('clog3996Reason').value.trim();
+  } else if (type === 'bump_pivot') {
+    const mins = Math.max(1, Math.round(Number(document.getElementById('clogDurationMinutes').value || 0)));
+    if (!mins) return showToast('Enter duration in minutes for Bump / Pivot.', 'warn');
+    if (!routeId) return showToast('Enter the pivot / split Route ID.', 'warn');
+    record.durationMinutes = mins;
+    record.requestedMinutes = mins;
+    record.overtimeMode = document.getElementById('clogOvertimeMode').value || 'within_8';
+    record.status = record.overtimeMode;
+  } else if (type === 'form_1571') {
+    record.mailType = document.getElementById('clogMailType').value.trim();
+    record.mailQuantity = document.getElementById('clogMailQuantity').value.trim();
+    record.reason = document.getElementById('clog1571Reason').value.trim();
+    record.instructionStatus = document.getElementById('clogInstructionStatus').value || 'instructed_signed';
+    record.status = record.instructionStatus;
+    if (!record.mailType && !record.reason && !notes) {
+      return showToast('Enter curtailed mail type or reason for PS Form 1571.', 'warn');
+    }
+  }
+
+  if (!Array.isArray(state.carrierLogs)) state.carrierLogs = [];
+  if (editId) {
+    const idx = state.carrierLogs.findIndex(x => x.id === editId);
+    if (idx >= 0) {
+      record.createdAt = state.carrierLogs[idx].createdAt || record.createdAt;
+      state.carrierLogs[idx] = record;
+    } else {
+      state.carrierLogs.push(record);
+    }
+  } else {
+    state.carrierLogs.push(record);
+  }
+
+  queueSave();
+  pendingCarrierLogPhoto = null;
+  document.getElementById('carrierLogDialog').close();
+  renderToday();
+  renderCalendar();
+  renderSettings();
+  showToast('Saved carrier log offline.', 'good');
+}
+
+function openCarrierLogPhotoViewer(logId) {
+  const item = (state.carrierLogs || []).find(x => x.id === logId);
+  if (!item || !item.photoDataUrl) return;
+  const fmt = formatCarrierLogSummary(item);
+  activeTimelineImage = {
+    entry: { date: item.date },
+    img: { data: item.photoDataUrl, name: item.photoName || 'carrier-form.jpg' },
+    index: 0
+  };
+  document.getElementById('imageViewer').src = item.photoDataUrl;
+  document.getElementById('imageDialogTitle').textContent = fmt.title;
+  document.getElementById('imageDialogMeta').textContent = `${item.date} · ${fmt.metric} · ${fmt.badge}`;
+  document.getElementById('imageActionStatus').textContent = '';
+  document.getElementById('imageDialog').showModal();
+}
+
+function openScheduleProofModal(date = activeDate()) {
+  const dlg = document.getElementById('scheduleProofDialog');
+  if (!dlg) return;
+  pendingScheduleProofImage = null;
+  document.getElementById('proofDate').value = date;
+  document.getElementById('proofNote').value = '';
+  const inp = document.getElementById('proofImageInput');
+  if (inp) inp.value = '';
+  document.getElementById('proofImageLabel').textContent = '+ Take or attach schedule photo (JPG, PNG, WebP)';
+  const prev = document.getElementById('proofImagePreview');
+  if (prev) {
+    prev.src = '';
+    prev.classList.add('hidden');
+  }
+  dlg.showModal();
+}
+
+function saveScheduleProofFromModal() {
+  const date = document.getElementById('proofDate').value || activeDate();
+  const note = document.getElementById('proofNote').value.trim();
+  if (!pendingScheduleProofImage && !note) {
+    return showToast('Attach a schedule photo or enter a timestamped note.', 'warn');
+  }
+  if (!Array.isArray(state.scheduleProofs)) state.scheduleProofs = [];
+  state.scheduleProofs.push({
+    id: uid(),
+    date,
+    note,
+    imageUriOrBlob: pendingScheduleProofImage?.data || '',
+    imageName: pendingScheduleProofImage?.name || '',
+    createdAt: new Date().toISOString()
+  });
+  pendingScheduleProofImage = null;
+  queueSave();
+  document.getElementById('scheduleProofDialog').close();
+  renderToday();
+  renderCalendar();
+  renderSettings();
+  showToast('Posted schedule proof saved offline.', 'good');
+}
+
+function openScheduleProofViewer(proofId) {
+  const proof = (state.scheduleProofs || []).find(p => p.id === proofId);
+  if (!proof || !proof.imageUriOrBlob) return;
+  activeTimelineImage = {
+    entry: { date: proof.date },
+    img: { data: proof.imageUriOrBlob, name: proof.imageName || 'schedule-proof.jpg' },
+    index: 0
+  };
+  document.getElementById('imageViewer').src = proof.imageUriOrBlob;
+  document.getElementById('imageDialogTitle').textContent = 'Posted Schedule Proof';
+  document.getElementById('imageDialogMeta').textContent = `${proof.date} · Recorded ${new Date(proof.createdAt).toLocaleString()}${proof.note ? ` · ${proof.note}` : ''}`;
+  document.getElementById('imageActionStatus').textContent = '';
+  document.getElementById('imageDialog').showModal();
+}
+
+function setManualRouteOverrideForDate(date, routeVal) {
+  if (!state.routeOverrides || typeof state.routeOverrides !== 'object') state.routeOverrides = {};
+  const clean = String(routeVal ?? '').trim().slice(0, 12);
+  if (clean) {
+    state.routeOverrides[date] = clean;
+  } else {
+    delete state.routeOverrides[date];
+  }
+  carrierRouteEditorOpen = false;
+  queueSave();
+  renderToday();
+  renderCalendar();
 }
 
 function commitPunchInput(id, isUsps) {
@@ -1269,11 +1808,88 @@ function renderUpcomingHolidays() {
   }).join('');
 }
 
+function formatShortCalRoute(routeId) {
+  const clean = String(routeId ?? '').trim();
+  if (!clean) return '';
+  return /^(r|rt|rte)/i.test(clean) ? clean.slice(0, 6) : `R${clean.slice(0, 5)}`;
+}
+
+function renderCalendarCarrierGlance(up) {
+  const host = document.getElementById('calendarCarrierGlance');
+  if (!host) return;
+  const role = up.craftRole;
+  const showRot = usesRotatingSdo(up);
+  const showCca = role === 'carrier_cca' && Boolean(up.ccaStartDate);
+  if (!showRot && !showCca) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    return;
+  }
+  host.classList.remove('hidden');
+  const today = todayIso();
+
+  if (showRot) {
+    let nextSdo = '', nextLongFri = '';
+    for (let i = 0; i <= 56; i++) {
+      const cand = addDaysIso(today, i);
+      const info = calcRotatingSdoInfo(cand, up.sdoAnchorDate);
+      if (!nextSdo && info.isRotatingSdo) nextSdo = cand;
+      if (!nextLongFri && info.isRotatingSdo && info.isLongWeekend && parseDate(cand).getDay() === 5) {
+        nextLongFri = cand;
+      }
+      if (nextSdo && nextLongFri) break;
+    }
+    const fmtShort = iso => {
+      if (!iso) return '--';
+      const d = parseDate(iso);
+      return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    };
+    const longEnd = nextLongFri ? addDaysIso(nextLongFri, 2) : '';
+    host.innerHTML = `
+      <div class="cal-glance-pills">
+        <span class="tag"><i class="cal-sdo-dot" data-sdo-color="${escHtml(up.sdoColor || 'sky')}"></i> ${escHtml(CRAFT_ROLE_SHORT[role] || 'Rotating SDO')}${up.sdoGroup ? ` · Grp ${escHtml(up.sdoGroup)}` : ''}</span>
+        <span class="smalltext">Next SDO: <b class="tabular">${escHtml(fmtShort(nextSdo))}</b></span>
+        ${nextLongFri ? `<span class="smalltext">Next 3-Day Weekend: <b class="tabular">${escHtml(fmtShort(nextLongFri))} – ${escHtml(fmtShort(longEnd))}</b></span>` : ''}
+      </div>
+      ${nextLongFri ? `<button type="button" class="btn small outline" data-cal-jump-iso="${escHtml(nextLongFri)}">Jump to Long Wknd →</button>` : ''}
+    `;
+    return;
+  }
+
+  const term = calcCca360TermStatus(up.ccaStartDate, today);
+  if (!term) {
+    host.classList.add('hidden');
+    return;
+  }
+  host.innerHTML = `
+    <div class="cal-glance-pills">
+      <span class="tag fmla">CCA 360-Day Term · Day ${term.clampedTermDay}/360</span>
+      <span class="smalltext tabular">5-Day Break: <b>${escHtml(term.breakStartDate)} – ${escHtml(term.breakEndDate)}</b></span>
+    </div>
+    <button type="button" class="btn small outline" data-cal-jump-iso="${escHtml(term.breakStartDate)}">Jump to Break →</button>
+  `;
+}
+
 function renderCalendar() {
   const y = calendarCursor.getFullYear(), m = calendarCursor.getMonth();
   document.getElementById('calendarTitle').textContent = calendarCursor.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+  const mPicker = document.getElementById('calendarMonthPicker');
+  if (mPicker) mPicker.value = `${y}-${pad(m + 1)}`;
   const grid = document.getElementById('calendarGrid');
   grid.innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="dow">${x}</div>`).join('');
+
+  const up = normalizeUserProfile(state.settings?.userProfile);
+  const role = up.craftRole;
+  const showRotatingSdo = usesRotatingSdo(up);
+  const showCcaBis = role === 'carrier_cca' && Boolean(up.ccaStartDate);
+  const showCarrierDots = isCarrierRole(role);
+
+  grid.classList.toggle('carrier-sdo-mode', showRotatingSdo);
+  renderCalendarCarrierGlance(up);
+
+  document.getElementById('calLegendSdo')?.classList.toggle('hidden', !showRotatingSdo);
+  document.getElementById('calLegendBis')?.classList.toggle('hidden', !showCcaBis);
+  document.getElementById('calLegendCarrierLog')?.classList.toggle('hidden', !showCarrierDots);
 
   const first = new Date(y, m, 1, 12);
   const start = addDays(first, -first.getDay());
@@ -1291,6 +1907,11 @@ function renderCalendar() {
     const unavailable = leaves.some(l => l.unavailable);
     const sched = effectiveScheduleForDate(iso);
 
+    const sdoInfo = showRotatingSdo ? calcRotatingSdoInfo(iso, up.sdoAnchorDate) : null;
+    const isRotSdoCell = Boolean(sdoInfo?.isRotatingSdo);
+    const isBisCell = showCcaBis && isCcaBreakInServiceDate(iso, up.ccaStartDate);
+    const t6RouteInfo = role === 'carrier_t6' ? resolveAssignedRouteForDate(iso, up, state.routeOverrides) : null;
+
     const dots = [];
     if (day?.beginTour) dots.push('work');
     if (calc?.late > 0.5) dots.push('late');
@@ -1298,28 +1919,57 @@ function renderCalendar() {
     if (leaves.some(l => String(leaveProtection(l) || '').startsWith('fmla')) || cases.length) dots.push('fmla');
     if (hCtx) dots.push('holiday');
     if (entries.length) dots.push('note');
+    if (showCarrierDots && ((state.carrierLogs || []).some(l => l.date === iso) || (state.scheduleProofs || []).some(p => p.date === iso))) {
+      dots.push('carrier');
+    }
 
     const cls = [
       'day',
       d.getMonth() !== m ? 'other' : '',
       iso === todayIso() ? 'today' : '',
       pp.pp % 2 === 1 ? 'pp-gold' : '',
+      isRotSdoCell ? 'sdo-day' : '',
+      isBisCell ? 'bis-day' : '',
       hCtx?.isActive ? 'holiday-day' : '',
       payday ? 'payday' : '',
       unavailable ? 'unavailable' : ''
     ].filter(Boolean).join(' ');
 
-    const holMark = hCtx
-      ? (hCtx.isActive ? `<span class="holiday-mark" title="${escHtml(holiday.name)}">${hCtx.isDesignatedShift ? 'DH' : 'H'}</span>` : '<span class="calendar-ns" title="Actual holiday (shifted to Designated Holiday)">NS·H</span>')
-      : (sched.isNonScheduled ? '<span class="calendar-ns">NS</span>' : '');
+    const topRightBadge = payday
+      ? '<span class="payday-mark">PAY</span>'
+      : (hCtx?.isActive
+          ? `<span class="holiday-mark" title="${escHtml(holiday.name)}">${hCtx.isDesignatedShift ? 'DH' : 'H'}</span>`
+          : '');
+
+    const midBadges = [];
+    if (ppStart) midBadges.push(`<span class="pp-start">PP${pad(pp.pp)}</span>`);
+    if (hCtx && payday && hCtx.isActive) {
+      midBadges.push(`<span class="holiday-mark" title="${escHtml(holiday.name)}">${hCtx.isDesignatedShift ? 'DH' : 'H'}</span>`);
+    } else if (hCtx && !hCtx.isActive) {
+      midBadges.push('<span class="calendar-ns" title="Actual holiday (shifted to Designated Holiday)">NS·H</span>');
+    } else if (isBisCell) {
+      midBadges.push('<span class="calendar-bis" title="CCA 5-Day Break in Service">BIS</span>');
+    } else if (isRotSdoCell) {
+      midBadges.push(`<span class="calendar-sdo" title="Rotating Scheduled Day Off${sdoInfo.isLongWeekend ? ' (3-Day Long Weekend)' : ''}">${sdoInfo.isLongWeekend ? 'SDO★' : 'SDO'}</span>`);
+    } else if (sched.isNonScheduled) {
+      midBadges.push('<span class="calendar-ns">NS</span>');
+    }
+
+    if (role === 'carrier_t6' && t6RouteInfo?.routeId && (!sched.isNonScheduled || t6RouteInfo.isOverride)) {
+      const slotCls = !t6RouteInfo.isOverride && t6RouteInfo.swingSlot ? ` t6-slot-${t6RouteInfo.swingSlot}` : '';
+      midBadges.push(`<span class="cal-route-badge${slotCls}${t6RouteInfo.isOverride ? ' is-override' : ''}" title="Route ${escHtml(t6RouteInfo.routeId)}${t6RouteInfo.isOverride ? ' (Override)' : ''}">${escHtml(formatShortCalRoute(t6RouteInfo.routeId))}${t6RouteInfo.isOverride ? '*' : ''}</span>`);
+    }
+
+    const sdoColorAttr = isRotSdoCell ? ` data-sdo-color="${escHtml(up.sdoColor || 'sky')}"` : '';
 
     grid.insertAdjacentHTML('beforeend', `
-      <button type="button" class="${cls}" data-date="${iso}">
-        <div class="num">${d.getDate()}</div>
+      <button type="button" class="${cls}" data-date="${iso}"${sdoColorAttr}>
+        <div class="day-top-row">
+          <span class="num">${d.getDate()}</span>
+          ${topRightBadge}
+        </div>
         <div class="pp tabular">PP${pad(pp.pp)}-W${pp.week}</div>
-        ${ppStart ? `<span class="pp-start">PP${pad(pp.pp)}</span>` : ''}
-        ${payday ? '<span class="payday-mark">PAY</span>' : ''}
-        ${holMark}
+        ${midBadges.length ? `<div class="day-mid-row">${midBadges.join('')}</div>` : ''}
         <div class="dots">${[...new Set(dots)].map(x => `<span class="dot ${x}"></span>`).join('')}</div>
       </button>
     `);
@@ -1377,10 +2027,57 @@ function openDayDialog(date) {
     `).join('');
   }
   if (entries.length) body += `<p class="smalltext"><b>${entries.length}</b> timeline entry / photo attachment(s).</p>`;
+
+  const up = normalizeUserProfile(state.settings?.userProfile);
+  if (isCarrierRole(up.craftRole)) {
+    const rInfo = resolveAssignedRouteForDate(date, up, state.routeOverrides);
+    const sdo = isRotatingCarrierRole(up.craftRole) && up.sdoAnchorDate ? calcRotatingSdoInfo(date, up.sdoAnchorDate) : null;
+    const isBis = up.craftRole === 'carrier_cca' && up.ccaStartDate && isCcaBreakInServiceDate(date, up.ccaStartDate);
+    const dayCLogs = (state.carrierLogs || []).filter(l => l.date === date);
+    const dayProofs = (state.scheduleProofs || []).filter(p => p.date === date);
+
+    if (isBis) {
+      body += `<div class="alert" style="margin:8px 0"><b>CCA 5-Day Break in Service</b></div>`;
+    } else if (sdo?.isRotatingSdo) {
+      body += `<div class="callout info" style="margin:8px 0"><b>Rotating Scheduled Day Off (SDO)</b>${sdo.isLongWeekend ? ' · 3-Day Long Weekend' : ''}</div>`;
+    }
+
+    body += `
+      <div class="callout info" style="margin:8px 0">
+        <div class="row between" style="gap:8px">
+          <span><b>Assigned Route:</b> ${rInfo.routeId ? `Route ${escHtml(rInfo.routeId)}${rInfo.isOverride ? ' (Override)' : (rInfo.swingSlot ? ` (Swing #${rInfo.swingSlot})` : '')}` : 'Not set'}</span>
+        </div>
+        <div class="row" style="margin-top:6px;gap:6px">
+          <input id="dialogRouteOverrideInput" value="${escHtml(rInfo.isOverride ? rInfo.routeId : (rInfo.routeId || ''))}" placeholder="Override Route ID" maxlength="12" style="max-width:150px;min-height:32px;padding:4px 8px" />
+          <button type="button" class="btn small secondary" id="dialogSaveRouteOverrideBtn">Save route</button>
+          ${rInfo.isOverride ? `<button type="button" class="btn small outline" id="dialogClearRouteOverrideBtn">Reset</button>` : ''}
+        </div>
+      </div>
+    `;
+    if (dayCLogs.length) {
+      body += dayCLogs.map(l => {
+        const fmt = formatCarrierLogSummary(l);
+        return `<div class="smalltext" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;margin:5px 0"><b>${escHtml(fmt.title)}</b> · ${escHtml(fmt.metric)} · <span class="tag ${fmt.badgeCls}">${escHtml(fmt.badge)}</span>${fmt.detail ? `<div class="muted">${escHtml(fmt.detail)}</div>` : ''}</div>`;
+      }).join('');
+    }
+    if (dayProofs.length) {
+      body += `<p class="smalltext"><b>${dayProofs.length}</b> posted schedule proof record(s) saved for this date.</p>`;
+    }
+  }
+
   body += `<div class="row" style="margin-top:12px"><button type="button" class="btn" id="dialogOpenDateBtn">Open in Today</button><button type="button" class="btn secondary" id="dialogOpen1260Btn">PS Form 1260</button><button type="button" class="btn outline" id="dialogOpenTimelineBtn">Open Timeline</button></div>`;
 
   const bodyEl = document.getElementById('dialogBody');
   bodyEl.innerHTML = body;
+  bodyEl.querySelector('#dialogSaveRouteOverrideBtn')?.addEventListener('click', () => {
+    const val = bodyEl.querySelector('#dialogRouteOverrideInput')?.value || '';
+    setManualRouteOverrideForDate(date, val);
+    openDayDialog(date);
+  });
+  bodyEl.querySelector('#dialogClearRouteOverrideBtn')?.addEventListener('click', () => {
+    setManualRouteOverrideForDate(date, '');
+    openDayDialog(date);
+  });
   bodyEl.querySelector('#dialogOpenDateBtn')?.addEventListener('click', () => {
     document.getElementById('dayDialog').close();
     setActiveDate(date, 'today');
@@ -1456,8 +2153,18 @@ function renderTimeline(date) {
           const src = typeof x === 'string' ? x : x.data;
           return `<button class="event-image-button no-print" type="button" data-open-img="${e.id}:${idx}"><img src="${src}" alt="Attachment ${idx + 1}" /></button>`;
         }).join('')}</div>` : ''}
+        ${e.audioMemos?.length ? `<div class="voice-memo-list">${e.audioMemos.map((m, idx) => {
+          const mm = Math.floor((m.durationSec || 0) / 60);
+          const ss = pad((m.durationSec || 0) % 60);
+          return `<div class="voice-memo-item">
+            <span class="tag tabular">🎤 ${mm}:${ss}</span>
+            <audio controls preload="none" src="${m.dataUrl}"></audio>
+            <button type="button" class="btn small outline no-print" data-dl-audio="${e.id}:${idx}">Download</button>
+          </div>`;
+        }).join('')}</div>` : ''}
         <div class="release-event-actions no-print">
           ${e.images?.length ? `<span class="tag">${e.images.length} photo${e.images.length === 1 ? '' : 's'}</span>` : ''}
+          ${e.audioMemos?.length ? `<span class="tag">${e.audioMemos.length} voice memo${e.audioMemos.length === 1 ? '' : 's'}</span>` : ''}
           <button class="btn small danger" type="button" data-del-entry="${e.id}" style="margin-left:auto">Delete</button>
         </div>
       </div>
@@ -1491,6 +2198,168 @@ function compressImage(file) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+let pendingAudioMemos = [];
+let activeMediaRecorder = null;
+let activeMediaStream = null;
+let activeAudioChunks = [];
+let activeVoiceStartedAt = 0;
+let activeVoiceInterval = null;
+let activeSpeechRec = null;
+const MAX_VOICE_MEMO_SECONDS = 180;
+
+function pickSupportedAudioMime() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+  for (const mime of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+    if (MediaRecorder.isTypeSupported(mime)) return mime;
+  }
+  return '';
+}
+
+function renderPendingAudioMemos() {
+  const host = document.getElementById('pendingAudioMemosList');
+  if (!host) return;
+  if (!pendingAudioMemos.length) {
+    host.innerHTML = '';
+    return;
+  }
+  host.innerHTML = pendingAudioMemos.map((m, idx) => {
+    const mm = Math.floor((m.durationSec || 0) / 60);
+    const ss = pad((m.durationSec || 0) % 60);
+    return `
+      <div class="voice-memo-item">
+        <span class="tag tabular">🎤 ${mm}:${ss}</span>
+        <audio controls preload="metadata" src="${m.dataUrl}"></audio>
+        <button type="button" class="btn small danger" data-remove-pending-audio="${idx}" style="min-height:28px;padding:2px 8px">×</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function stopVoiceMemoRecording() {
+  if (activeVoiceInterval) {
+    clearInterval(activeVoiceInterval);
+    activeVoiceInterval = null;
+  }
+  if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+    try { activeMediaRecorder.stop(); } catch (_) {}
+  }
+  const btn = document.getElementById('recordVoiceBtn');
+  if (btn) {
+    btn.textContent = '🎤 Record voice memo';
+    btn.classList.remove('danger');
+    btn.classList.add('secondary');
+  }
+  document.getElementById('voiceMemoTimer')?.classList.add('hidden');
+}
+
+async function toggleVoiceMemoRecording() {
+  if (activeMediaRecorder && activeMediaRecorder.state === 'recording') {
+    stopVoiceMemoRecording();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    showToast('Voice recording is not supported in this browser.', 'warn');
+    return;
+  }
+  try {
+    activeMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = pickSupportedAudioMime();
+    const opts = { audioBitsPerSecond: 24000 };
+    if (mime) opts.mimeType = mime;
+    activeAudioChunks = [];
+    activeMediaRecorder = new MediaRecorder(activeMediaStream, opts);
+    activeVoiceStartedAt = Date.now();
+
+    activeMediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) activeAudioChunks.push(e.data);
+    };
+    activeMediaRecorder.onstop = () => {
+      const durationSec = Math.max(1, Math.round((Date.now() - activeVoiceStartedAt) / 1000));
+      const finalMime = activeMediaRecorder?.mimeType || mime || 'audio/webm';
+      const blob = new Blob(activeAudioChunks, { type: finalMime });
+      activeAudioChunks = [];
+      if (activeMediaStream) {
+        activeMediaStream.getTracks().forEach(t => t.stop());
+        activeMediaStream = null;
+      }
+      if (blob.size > 0) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingAudioMemos.push({
+            id: uid(),
+            mime: finalMime,
+            durationSec,
+            dataUrl: String(reader.result || ''),
+            createdAt: new Date().toISOString()
+          });
+          renderPendingAudioMemos();
+          showToast(`Voice memo recorded (${Math.floor(durationSec / 60)}:${pad(durationSec % 60)}). Tap Add timestamped entry to save.`, 'good');
+        };
+        reader.readAsDataURL(blob);
+      }
+    };
+
+    activeMediaRecorder.start(500);
+    const btn = document.getElementById('recordVoiceBtn');
+    if (btn) {
+      btn.textContent = '⏹ Stop recording';
+      btn.classList.remove('secondary');
+      btn.classList.add('danger');
+    }
+    const timerWrap = document.getElementById('voiceMemoTimer');
+    const timerTxt = document.getElementById('voiceMemoTimerText');
+    timerWrap?.classList.remove('hidden');
+    if (timerTxt) timerTxt.textContent = '0:00';
+    activeVoiceInterval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - activeVoiceStartedAt) / 1000);
+      if (timerTxt) timerTxt.textContent = `${Math.floor(elapsed / 60)}:${pad(elapsed % 60)}`;
+      if (elapsed >= MAX_VOICE_MEMO_SECONDS) {
+        stopVoiceMemoRecording();
+        showToast('Reached 3:00 voice memo limit.', 'info');
+      }
+    }, 250);
+  } catch (err) {
+    console.warn('Voice memo error:', err);
+    showToast('Microphone permission denied or unavailable.', 'bad');
+  }
+}
+
+function toggleSpeechDictation() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return;
+  const btn = document.getElementById('dictateTextBtn');
+  if (activeSpeechRec) {
+    try { activeSpeechRec.stop(); } catch (_) {}
+    activeSpeechRec = null;
+    if (btn) btn.textContent = 'Dictate to text';
+    return;
+  }
+  const rec = new SpeechRec();
+  rec.continuous = false;
+  rec.interimResults = false;
+  rec.lang = navigator.language || 'en-US';
+  activeSpeechRec = rec;
+  if (btn) btn.textContent = '⏹ Stop dictating';
+  rec.onresult = e => {
+    const transcript = [...e.results].map(r => r[0]?.transcript || '').join(' ').trim();
+    if (transcript) {
+      const box = document.getElementById('entryText');
+      if (box) box.value = box.value.trim() ? `${box.value.trim()} ${transcript}` : transcript;
+      showToast('Dictation added to note.', 'good', 2000);
+    }
+  };
+  rec.onerror = () => {
+    activeSpeechRec = null;
+    if (btn) btn.textContent = 'Dictate to text';
+    showToast('Speech dictation unavailable offline or blocked.', 'info', 2400);
+  };
+  rec.onend = () => {
+    activeSpeechRec = null;
+    if (btn) btn.textContent = 'Dictate to text';
+  };
+  try { rec.start(); } catch (_) {}
 }
 
 async function addTimelineEntry() {
@@ -1551,7 +2420,7 @@ async function addTimelineEntry() {
       showToast(err.message, 'bad');
     }
   }
-  if (!text && !images.length) return;
+  if (!text && !images.length && !pendingAudioMemos.length) return;
   state.entries.push({
     id: uid(),
     date,
@@ -1559,10 +2428,13 @@ async function addTimelineEntry() {
     type: document.getElementById('entryType').value,
     text,
     images,
+    audioMemos: pendingAudioMemos.slice(),
     createdAt: new Date().toISOString()
   });
   document.getElementById('entryText').value = '';
   fileInput.value = '';
+  pendingAudioMemos = [];
+  renderPendingAudioMemos();
   document.getElementById('entryImagesLabel').textContent = 'Images are compressed locally before storage.';
   refreshLiveEntryTime(true);
   queueSave();
@@ -2273,7 +3145,8 @@ function buildDefault1260Rows(date) {
   const p = state.settings.profile || {};
   const s1260 = state.settings.ps1260 || {};
   const opn = s1260.operationNo || p.financeNumber || '';
-  const route = String(s1260.route || '').slice(0, 5);
+  const carrierRoute = isCarrierRole() ? resolveAssignedRouteForDate(date).routeId : '';
+  const route = String(carrierRoute || s1260.route || '').slice(0, 5);
   const btCalDate = btCalendarDateForCard(date, day);
   let prevCanonical = minutesOf(day.beginTour) ?? minutesOf(day.schedStart) ?? 0;
 
@@ -2407,7 +3280,8 @@ function open1260Dialog(date = activeDate()) {
   document.getElementById('p1260MaskEin').checked = false;
   document.getElementById('p1260DesAct').value = s3971.daCode || '';
   document.getElementById('p1260PayLoc').value = s1260.payLocation || s3971.payLocation || '';
-  document.getElementById('p1260Route').value = String(s1260.route || '').slice(0, 5);
+  const carrierRoute = isCarrierRole() ? resolveAssignedRouteForDate(date).routeId : '';
+  document.getElementById('p1260Route').value = String(carrierRoute || s1260.route || '').slice(0, 5);
   document.getElementById('p1260Initials').value = employeeInitials(p);
   document.getElementById('p1260InputDate').value = shortUsDate(today);
   document.getElementById('p1260Submitted').value = today;
@@ -2990,6 +3864,8 @@ function buildReport(scroll = false) {
   const leaves = state.leaves.filter(l => l.date >= from && l.date <= to && leaveCharge(l) !== 'holiday');
   const leaveHours = leaves.reduce((sum, l) => sum + Number(l.hours || 0), 0);
   const entries = state.entries.filter(e => e.date >= from && e.date <= to);
+  const rangeCLogs = (state.carrierLogs || []).filter(l => l.date >= from && l.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const rangeProofs = (state.scheduleProofs || []).filter(p => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
 
   const holMetricSub = holidayAlExchTotal > 0
     ? `<small class="metric-sub mono">+${holidayAlExchTotal.toFixed(2)}h AL Exch</small>`
@@ -3054,7 +3930,32 @@ function buildReport(scroll = false) {
       }).join('')}</div>`
     : '';
 
-  document.getElementById('reportDetails').innerHTML = table + cards;
+  let carrierReportHtml = '';
+  if (rangeCLogs.length || rangeProofs.length) {
+    carrierReportHtml = `
+      <div style="margin-top:14px">
+        <h3 style="margin:0 0 8px;font-size:14px">Carrier Quick-Logs &amp; Schedule Proofs (${rangeCLogs.length + rangeProofs.length})</h3>
+        <div class="carrier-log-list">
+          ${rangeCLogs.map(item => {
+            const fmt = formatCarrierLogSummary(item);
+            return `<div class="carrier-log-item">
+              <div>
+                <b class="tabular">${escHtml(item.date)}</b> · <b>${escHtml(fmt.title)}</b> · <span class="mono">${escHtml(fmt.metric)}</span> <span class="tag ${fmt.badgeCls}">${escHtml(fmt.badge)}</span>
+                ${fmt.detail ? `<div class="smalltext muted">${escHtml(fmt.detail)}</div>` : ''}
+              </div>
+              ${item.photoDataUrl ? `<span class="tag">📷 Photo attached</span>` : ''}
+            </div>`;
+          }).join('')}
+          ${rangeProofs.map(p => `<div class="carrier-log-item">
+            <div><b class="tabular">${escHtml(p.date)}</b> · <b>Posted Schedule Proof</b>${p.note ? ` — ${escHtml(p.note)}` : ''}</div>
+            ${p.imageUriOrBlob ? `<span class="tag">📷 Photo attached</span>` : ''}
+          </div>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('reportDetails').innerHTML = table + cards + carrierReportHtml;
   if (scroll) {
     document.getElementById('reportSummary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -3091,7 +3992,7 @@ function exportCsv() {
   const from = document.getElementById('reportFrom').value;
   const to = document.getElementById('reportTo').value;
   const csvCell = x => '"' + String(x ?? '').replace(/"/g, '""') + '"';
-  const rows = [['Date', 'Pay Period Key', 'Holiday Status', 'Scheduled BT', 'Actual BT Clock', 'Actual BT USPS', 'Out Lunch Clock', 'Out Lunch USPS', 'In Lunch Clock', 'In Lunch USPS', 'Scheduled ET', 'Actual ET Clock', 'Actual ET USPS', 'Worked Minutes', 'Start Variance Min', 'Holiday Leave Pay (58) Hours', 'Holiday Work (57) Hours', 'Holiday AL Exchange (28/106) Hours', 'OT Hours', 'Penalty OT Hours', 'Night Hours', 'Leave Summary', 'Notes Count']];
+  const rows = [['Date', 'Pay Period Key', 'Holiday Status', 'Scheduled BT', 'Actual BT Clock', 'Actual BT USPS', 'Out Lunch Clock', 'Out Lunch USPS', 'In Lunch Clock', 'In Lunch USPS', 'Scheduled ET', 'Actual ET Clock', 'Actual ET USPS', 'Worked Minutes', 'Start Variance Min', 'Holiday Leave Pay (58) Hours', 'Holiday Work (57) Hours', 'Holiday AL Exchange (28/106) Hours', 'OT Hours', 'Penalty OT Hours', 'Night Hours', 'Leave Summary', 'Notes Count', 'Carrier Logs (3996/Pivot/1571/Proof)']];
   for (let d = parseDate(from); d <= parseDate(to); d = addDays(d, 1)) {
     const date = isoDate(d), day = state.days[date] || {}, c = state.days[date] ? calcDay(day) : {};
     const hCalc = calcHolidayForDate(date);
@@ -3101,6 +4002,13 @@ function exportCsv() {
         ? `${hCalc.holiday.name} (Actual on N/S -> Designated ${hCalc.holiday.observed})`
         : `${hCalc.holiday.name} (${hCalc.isDesignatedShift ? 'Designated' : 'Holiday'} · ${hCalc.exchange ? `AL Exch Code ${hCalc.exchangeCode}` : (hCalc.worked ? 'Worked + Code 58' : 'Off Code 58')})`;
     const ls = state.leaves.filter(l => l.date === date && leaveCharge(l) !== 'holiday').map(l => `${leaveDisplay(l)} ${l.hours}h`).join('; ');
+    const clSummary = [
+      ...(state.carrierLogs || []).filter(l => l.date === date).map(l => {
+        const fmt = formatCarrierLogSummary(l);
+        return `${fmt.title} ${fmt.metric} [${fmt.badge}]${fmt.detail ? ' - ' + fmt.detail : ''}`;
+      }),
+      ...(state.scheduleProofs || []).filter(p => p.date === date).map(p => `Schedule Proof${p.note ? ': ' + p.note : ''}`)
+    ].join('; ');
     rows.push([
       date, payPeriodFor(date).key, holStatus,
       day.schedStart ? formatClock(day.schedStart) : '',
@@ -3115,7 +4023,7 @@ function exportCsv() {
       hCalc?.isActive ? Number(hCalc.holidayWorkHours || 0).toFixed(2) : '0.00',
       hCalc?.isActive ? Number(hCalc.alCreditHours || 0).toFixed(2) : '0.00',
       c.regularOt || 0, c.penaltyOt || 0, c.nightHours || 0,
-      ls, state.entries.filter(e => e.date === date).length
+      ls, state.entries.filter(e => e.date === date).length, clSummary
     ]);
   }
   downloadText(`tourclicks-report-${from}-to-${to}.csv`, rows.map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
@@ -3306,8 +4214,173 @@ function saveScheduleEditor(prefix = 'weekly') {
   return next;
 }
 
+function syncCraftRoleSettingsUi() {
+  const role = document.getElementById('setCraftRole')?.value || 'standard';
+  const rawMode = document.getElementById('setScheduleMode')?.value || 'auto';
+  const isFlex = isFlexibleCarrierRole(role);
+  const effMode = isFlex ? 'flexible' : (rawMode === 'rotating' || rawMode === 'fixed' ? rawMode : (isRotatingCarrierRole(role) ? 'rotating' : 'fixed'));
+  const showRotBox = effMode === 'rotating';
+  document.getElementById('scheduleModeFieldWrap')?.classList.toggle('hidden', isFlex);
+  document.getElementById('autoLunchCarrierWrap')?.classList.toggle('hidden', !isCarrierRole(role));
+  document.getElementById('rotatingSdoConfigBox')?.classList.toggle('hidden', !showRotBox);
+  document.getElementById('setRegularRouteField')?.classList.toggle('hidden', role !== 'carrier_regular');
+  document.getElementById('t6RouteConfigBox')?.classList.toggle('hidden', role !== 'carrier_t6');
+  document.getElementById('flexCarrierConfigBox')?.classList.toggle('hidden', !isFlex);
+  document.getElementById('ccaTermFieldWrap')?.classList.toggle('hidden', role !== 'carrier_cca');
+
+  const anchor = document.getElementById('setSdoAnchorDate')?.value || '';
+  const prevEl = document.getElementById('settingsSdoPreview');
+  if (prevEl && showRotBox) {
+    if (!anchor) {
+      prevEl.innerHTML = '<span class="muted">Select any known Mon–Sat SDO anchor date above to preview your 6-week rotation.</span>';
+    } else {
+      const anchorDow = parseDate(anchor).getDay();
+      if (anchorDow === 0) {
+        prevEl.innerHTML = '<span style="color:var(--warn-text)">Sunday is off every week — please pick your rotating <b>Monday–Saturday</b> day off from any week.</span>';
+      } else {
+        const abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const curWeekSat = postalWeekStartIso(todayIso());
+        const upcoming = [];
+        for (let w = 0; w < 6; w++) {
+          const wkSat = addDaysIso(curWeekSat, w * 7);
+          const info = calcRotatingSdoInfo(wkSat, anchor);
+          upcoming.push(`${abbr[info.sdoWeekday]} ${info.sdoDateInWeek}${info.sdoWeekday === 5 ? ' (Long Wknd Fri–Sun)' : ''}`);
+        }
+        prevEl.innerHTML = `<b>Next 6 Rotating SDOs:</b> ${escHtml(upcoming.join(' · '))}`;
+      }
+    }
+  }
+
+  // Update T-6 slot labels with live current-week dates (or fixed weekdays if fixed-SDO office)
+  if (role === 'carrier_t6') {
+    const baseLabels = ['Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const curWeekSat = postalWeekStartIso(todayIso());
+    const slotDates = {};
+    if (effMode === 'fixed') {
+      const wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const workWds = [1, 2, 3, 4, 5, 6].filter(wd => !weeklyScheduleForDay(wd).isNonScheduled);
+      workWds.slice(0, 5).forEach((wd, idx) => { slotDates[idx + 1] = `Fixed ${wdNames[wd]}`; });
+    } else if (anchor && parseDate(anchor).getDay() !== 0) {
+      for (let d = 0; d < 7; d++) {
+        const cand = addDaysIso(curWeekSat, d);
+        const info = calcRotatingSdoInfo(cand, anchor);
+        if (!info.isSdo && info.swingSlot) {
+          const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][parseDate(cand).getDay()];
+          slotDates[info.swingSlot] = `${wd} ${cand.slice(5)}`;
+        }
+      }
+    }
+    for (let s = 1; s <= 5; s++) {
+      const lbl = document.getElementById(`lblT6Slot${s}`);
+      if (lbl) {
+        lbl.textContent = slotDates[s]
+          ? `Swing ${s} (${slotDates[s]})`
+          : `Swing Slot ${s} (${baseLabels[s - 1]} on Mon-SDO wk)`;
+      }
+    }
+  }
+
+  if (role === 'carrier_cca') {
+    const ccaStart = document.getElementById('setCcaStartDate')?.value || '';
+    const ccaPrev = document.getElementById('settingsCcaTermPreview');
+    if (ccaPrev) {
+      const term = calcCca360TermStatus(ccaStart, todayIso());
+      ccaPrev.innerHTML = term
+        ? `<b>Day ${term.clampedTermDay}/360</b> · Day 360: <b>${escHtml(term.termEndDate)}</b> · 5-Day Break: <b>${escHtml(term.breakStartDate)} – ${escHtml(term.breakEndDate)}</b>`
+        : 'Enter your appointment start date to track Day 360 and your 5-day break in service.';
+    }
+  }
+}
+
+function applyCraftProfileSideEffects(up) {
+  state.settings.userProfile = normalizeUserProfile(up);
+  const role = state.settings.userProfile.craftRole;
+  if (role === 'carrier_cca') {
+    state.settings.profile = { ...(state.settings.profile || PROFILE_DEFAULTS), craft: 'City Carrier', union: 'NALC', careerStatus: 'Noncareer' };
+    state.settings.leavePolicy = {
+      ...(state.settings.leavePolicy || LEAVE_POLICY_DEFAULTS),
+      accrualMode: 'noncareer',
+      noncareerBreakDate: state.settings.userProfile.ccaStartDate
+        ? addDaysIso(state.settings.userProfile.ccaStartDate, 360)
+        : (state.settings.leavePolicy?.noncareerBreakDate || '')
+    };
+  } else if (role === 'carrier_ptf') {
+    state.settings.profile = { ...(state.settings.profile || PROFILE_DEFAULTS), craft: 'City Carrier', union: 'NALC', careerStatus: 'Career' };
+    if (state.settings.leavePolicy?.accrualMode === 'noncareer') {
+      state.settings.leavePolicy.accrualMode = 'career-pt';
+    }
+  } else if (role === 'carrier_regular' || role === 'carrier_t6') {
+    state.settings.profile = { ...(state.settings.profile || PROFILE_DEFAULTS), craft: 'City Carrier', union: 'NALC', careerStatus: 'Career' };
+    if (state.settings.leavePolicy?.accrualMode === 'noncareer') {
+      state.settings.leavePolicy.accrualMode = 'career-ft';
+    }
+  }
+  syncWeeklyDerivedDays();
+  _retWorkdaysCache = { key: '', count: 0 };
+}
+
+function saveCraftProfileFromSettings(showFeedback = true) {
+  const role = document.getElementById('setCraftRole')?.value || 'standard';
+  const anchor = document.getElementById('setSdoAnchorDate')?.value || '';
+  if (isRotatingCarrierRole(role) && anchor && parseDate(anchor).getDay() === 0 && showFeedback) {
+    showToast('Sunday is off every week — pick your rotating Mon–Sat SDO anchor date.', 'warn');
+  }
+  const t6RouteMap = {};
+  for (let s = 1; s <= 5; s++) {
+    t6RouteMap[s] = String(document.getElementById(`setT6Route${s}`)?.value || '').trim();
+  }
+  applyCraftProfileSideEffects({
+    craftRole: role,
+    scheduleMode: document.getElementById('setScheduleMode')?.value || 'auto',
+    sdoAnchorDate: anchor,
+    sdoColor: document.getElementById('setSdoColor')?.value || 'sky',
+    sdoGroup: document.getElementById('setSdoGroup')?.value || '',
+    regularRouteId: document.getElementById('setRegularRouteId')?.value || '',
+    t6RouteMap,
+    ccaStartDate: document.getElementById('setCcaStartDate')?.value || '',
+    limitIncludeLunch: document.getElementById('setLimitIncludeLunch') ? document.getElementById('setLimitIncludeLunch').checked : true,
+    autoLunchCarrier: document.getElementById('setAutoLunchCarrier') ? document.getElementById('setAutoLunchCarrier').checked : true
+  });
+  queueSave();
+  renderAll();
+  if (showFeedback) {
+    showToast(`Profile saved offline: ${CRAFT_ROLE_SHORT[role] || role}`, 'good');
+  }
+}
+
 function renderSettings() {
   refreshScheduleEditor('weekly');
+  const up = normalizeUserProfile(state.settings.userProfile);
+  const roleSel = document.getElementById('setCraftRole');
+  if (roleSel) roleSel.value = up.craftRole;
+  const schedModeEl = document.getElementById('setScheduleMode');
+  if (schedModeEl) schedModeEl.value = up.scheduleMode || 'auto';
+  const sdoAnchorEl = document.getElementById('setSdoAnchorDate');
+  if (sdoAnchorEl) sdoAnchorEl.value = up.sdoAnchorDate || '';
+  const sdoColorEl = document.getElementById('setSdoColor');
+  if (sdoColorEl) sdoColorEl.value = up.sdoColor || 'sky';
+  const sdoGrpEl = document.getElementById('setSdoGroup');
+  if (sdoGrpEl) sdoGrpEl.value = up.sdoGroup || '';
+  const regRteEl = document.getElementById('setRegularRouteId');
+  if (regRteEl) regRteEl.value = up.regularRouteId || '';
+  for (let s = 1; s <= 5; s++) {
+    const el = document.getElementById(`setT6Route${s}`);
+    if (el) el.value = up.t6RouteMap?.[s] || '';
+  }
+  const ccaStartEl = document.getElementById('setCcaStartDate');
+  if (ccaStartEl) ccaStartEl.value = up.ccaStartDate || '';
+  const limLunchEl = document.getElementById('setLimitIncludeLunch');
+  if (limLunchEl) limLunchEl.checked = up.limitIncludeLunch !== false;
+  const autoLunchEl = document.getElementById('setAutoLunchCarrier');
+  if (autoLunchEl) autoLunchEl.checked = up.autoLunchCarrier !== false;
+  const roleSummaryEl = document.getElementById('craftRoleSummary');
+  if (roleSummaryEl) {
+    const extra = isRotatingCarrierRole(up.craftRole) && up.sdoAnchorDate
+      ? ` · 6-Wk SDO (${up.sdoAnchorDate})`
+      : (up.craftRole === 'carrier_cca' && up.ccaStartDate ? ` · Term ${up.ccaStartDate}` : '');
+    roleSummaryEl.textContent = (CRAFT_ROLE_SHORT[up.craftRole] || 'Standard') + extra;
+  }
+  syncCraftRoleSettingsUi();
   const uiSel = document.getElementById('setUiModeSelect');
   if (uiSel) uiSel.value = getUiMode();
   const autoSdEl = document.getElementById('autoServiceDayToggle');
@@ -3383,6 +4456,8 @@ function renderSettings() {
   if (hpModeEl) hpModeEl.value = hp.holidayLeaveMode || 'auto';
   const hpHoursEl = document.getElementById('setDefaultHolidayHours');
   if (hpHoursEl) hpHoursEl.value = Number(hp.defaultHolidayHours ?? 8);
+  const hpSizeEl = document.getElementById('setNoncareerOfficeSize');
+  if (hpSizeEl) hpSizeEl.value = hp.noncareerOfficeSize || 'medium';
   const hpCodeEl = document.getElementById('setDefaultExchangeCode');
   if (hpCodeEl) hpCodeEl.value = hp.defaultExchangeCode || '28';
   const hpSchedEl = document.getElementById('setScheduleAwareDesignated');
@@ -3410,6 +4485,8 @@ function renderSettings() {
   document.getElementById('lastBackupSummary').textContent = state.settings.lastBackupAt
     ? `Last backup: ${state.settings.lastBackupAt.slice(0, 10)}`
     : 'No backup exported yet';
+  const bkpAudioEl = document.getElementById('setBackupIncludeAudio');
+  if (bkpAudioEl) bkpAudioEl.checked = state.settings.backupIncludeAudio !== false;
 
   document.getElementById('anchorList').innerHTML = `
     <div class="table-frame"><table>
@@ -3442,8 +4519,14 @@ function renderAboutInfo() {
   const fmlaCount = (state.fmlaCases || []).length;
   const noteCount = (state.entries || []).length;
   const ocrCount = (state.comparisons || []).length;
+  const clogCount = (state.carrierLogs || []).length;
+  const proofCount = (state.scheduleProofs || []).length;
+  const audioCount = (state.entries || []).reduce((s, e) => s + (e.audioMemos?.length || 0), 0);
   const extraParts = [];
   if (fmlaCount) extraParts.push(`${fmlaCount} FMLA`);
+  if (audioCount) extraParts.push(`${audioCount} voice`);
+  if (clogCount) extraParts.push(`${clogCount} carrier logs`);
+  if (proofCount) extraParts.push(`${proofCount} proofs`);
   if (ocrCount) extraParts.push(`${ocrCount} OCR`);
   setText('aboutLocalStats', `${dayCount} days · ${leaveCount} leave · ${noteCount} notes${extraParts.length ? ' · ' + extraParts.join(' · ') : ''}`);
 
@@ -3473,6 +4556,7 @@ function openAboutSection() {
   const hdrMenu = document.getElementById('headerQuickMenu');
   if (hdrMenu?.open) hdrMenu.open = false;
   switchView('settings');
+  switchSettingsTab('about');
   const panel = document.getElementById('aboutSettingsPanel');
   if (panel) {
     panel.open = true;
@@ -3493,7 +4577,9 @@ async function exportBackupJson(mode = 'download') {
   const name = `tourclicks-backup-${todayIso()}.json`;
   state.settings.lastBackupAt = new Date().toISOString();
   await saveState();
-  const text = JSON.stringify(state);
+  const includeAudio = state.settings.backupIncludeAudio !== false;
+  const payload = prepareBackupPayload(state, { includeAudio });
+  const text = JSON.stringify(payload);
   const bytes = new TextEncoder().encode(text);
   const mb = (bytes.length / 1048576).toFixed(2);
 
@@ -3518,11 +4604,36 @@ function renderSetupStep(step) {
   document.getElementById('setupNext').textContent = setupStep === 2 ? 'Finish setup' : 'Continue';
 }
 
+function syncSetupCarrierFields() {
+  const role = document.getElementById('setupCraftRole')?.value || 'standard';
+  const isCarrier = isCarrierRole(role);
+  const isRot = isRotatingCarrierRole(role);
+  document.getElementById('setupCarrierFields')?.classList.toggle('hidden', !isCarrier || role === 'carrier_ptf');
+  document.getElementById('setupRotatingRow')?.classList.toggle('hidden', !isRot);
+  document.getElementById('setupRegularRouteWrap')?.classList.toggle('hidden', role !== 'carrier_regular');
+  document.getElementById('setupT6RoutesRow')?.classList.toggle('hidden', role !== 'carrier_t6');
+  document.getElementById('setupCcaRow')?.classList.toggle('hidden', role !== 'carrier_cca');
+}
+
 function openSetupWizard(force = false) {
   const dialog = document.getElementById('setupDialog');
   if (!dialog || (!force && state.settings.setupComplete)) return;
   renderSetupStep(0);
   refreshScheduleEditor('setup');
+  const up = normalizeUserProfile(state.settings.userProfile);
+  const roleEl = document.getElementById('setupCraftRole');
+  if (roleEl) roleEl.value = up.craftRole || 'standard';
+  const sdoEl = document.getElementById('setupSdoAnchorDate');
+  if (sdoEl) sdoEl.value = up.sdoAnchorDate || '';
+  const regEl = document.getElementById('setupRegularRouteId');
+  if (regEl) regEl.value = up.regularRouteId || '';
+  for (let s = 1; s <= 5; s++) {
+    const t6El = document.getElementById(`setupT6Route${s}`);
+    if (t6El) t6El.value = up.t6RouteMap?.[s] || '';
+  }
+  const ccaEl = document.getElementById('setupCcaStartDate');
+  if (ccaEl) ccaEl.value = up.ccaStartDate || '';
+  syncSetupCarrierFields();
   document.getElementById('setupBalanceDate').value = state.settings.balanceDate || todayIso();
   document.getElementById('setupAlRate').value = state.settings.alRate || 6;
   document.getElementById('setupSlRate').value = state.settings.slRate || 4;
@@ -3532,6 +4643,19 @@ function openSetupWizard(force = false) {
 async function finishSetupWizard() {
   try {
     saveScheduleEditor('setup');
+    const chosenRole = document.getElementById('setupCraftRole')?.value || 'standard';
+    const setupT6 = {};
+    for (let s = 1; s <= 5; s++) {
+      setupT6[s] = String(document.getElementById(`setupT6Route${s}`)?.value || '').trim();
+    }
+    applyCraftProfileSideEffects({
+      ...(state.settings.userProfile || USER_PROFILE_DEFAULTS),
+      craftRole: chosenRole,
+      sdoAnchorDate: document.getElementById('setupSdoAnchorDate')?.value || '',
+      regularRouteId: document.getElementById('setupRegularRouteId')?.value || '',
+      t6RouteMap: setupT6,
+      ccaStartDate: document.getElementById('setupCcaStartDate')?.value || ''
+    });
     const alRate = Number(document.getElementById('setupAlRate').value || 6);
     const slRate = Number(document.getElementById('setupSlRate').value || 4);
     state.settings.alRate = alRate;
@@ -3778,10 +4902,15 @@ function bindEvents() {
     const btn = e.target.closest('[data-reports-tab]');
     if (btn) switchReportsTab(btn.dataset.reportsTab);
   });
+  document.getElementById('settingsSubNav')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-settings-tab]');
+    if (btn) switchSettingsTab(btn.dataset.settingsTab);
+  });
   document.getElementById('leaveModeFullBtn')?.addEventListener('click', () => setLeaveDurationMode('full'));
   document.getElementById('leaveModePartialBtn')?.addEventListener('click', () => setLeaveDurationMode('partial'));
   document.getElementById('jumpAccrualSettingsBtn')?.addEventListener('click', () => {
     switchView('settings');
+    switchSettingsTab('rules');
     const panel = document.getElementById('accrualSettingsPanel');
     if (panel) {
       panel.open = true;
@@ -3942,6 +5071,7 @@ function bindEvents() {
     }
     if (e.target.closest('[data-ret-open-settings]')) {
       switchView('settings');
+      switchSettingsTab('backup');
       const panel = document.getElementById('retirementSettingsPanel');
       if (panel) {
         panel.open = true;
@@ -3993,6 +5123,27 @@ function bindEvents() {
   // Calendar
   document.getElementById('prevMonth').addEventListener('click', () => { calendarCursor.setMonth(calendarCursor.getMonth() - 1); renderCalendar(); });
   document.getElementById('nextMonth').addEventListener('click', () => { calendarCursor.setMonth(calendarCursor.getMonth() + 1); renderCalendar(); });
+  document.getElementById('calTodayBtn')?.addEventListener('click', () => {
+    calendarCursor = parseDate(todayIso());
+    renderCalendar();
+  });
+  document.getElementById('calendarMonthPicker')?.addEventListener('change', e => {
+    const v = String(e.target.value || '');
+    const m = v.match(/^(\d{4})-(\d{2})$/);
+    if (m) {
+      calendarCursor = new Date(Number(m[1]), Number(m[2]) - 1, 1, 12);
+      renderCalendar();
+    }
+  });
+  document.getElementById('calendarCarrierGlance')?.addEventListener('click', e => {
+    const jump = e.target.closest('[data-cal-jump-iso]');
+    if (!jump) return;
+    const iso = jump.getAttribute('data-cal-jump-iso');
+    if (iso) {
+      calendarCursor = parseDate(iso);
+      renderCalendar();
+    }
+  });
   document.getElementById('closeDayDialog').addEventListener('click', () => document.getElementById('dayDialog').close());
   document.getElementById('dayDialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
@@ -4104,6 +5255,17 @@ function bindEvents() {
     const count = e.target.files?.length || 0;
     document.getElementById('entryImagesLabel').textContent = count ? `${count} photo(s) selected.` : 'Images are compressed locally before storage.';
   });
+  document.getElementById('recordVoiceBtn')?.addEventListener('click', toggleVoiceMemoRecording);
+  if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+    document.getElementById('dictateTextBtn')?.classList.remove('hidden');
+    document.getElementById('dictateTextBtn')?.addEventListener('click', toggleSpeechDictation);
+  }
+  document.getElementById('pendingAudioMemosList')?.addEventListener('click', e => {
+    const rm = e.target.closest('[data-remove-pending-audio]');
+    if (!rm) return;
+    pendingAudioMemos.splice(Number(rm.getAttribute('data-remove-pending-audio')), 1);
+    renderPendingAudioMemos();
+  });
   document.getElementById('addEntry').addEventListener('click', addTimelineEntry);
   document.getElementById('timeline').addEventListener('click', e => {
     const del = e.target.closest('[data-del-entry]');
@@ -4115,6 +5277,16 @@ function bindEvents() {
     if (openImg) {
       const [eId, idx] = openImg.dataset.openImg.split(':');
       openTimelineImage(eId, Number(idx));
+    }
+    const dlAud = e.target.closest('[data-dl-audio]');
+    if (dlAud) {
+      const [eId, idx] = dlAud.dataset.dlAudio.split(':');
+      const entry = state.entries.find(x => x.id === eId);
+      const memo = entry?.audioMemos?.[Number(idx)];
+      if (memo?.dataUrl) {
+        const ext = memo.mime.includes('mp4') ? 'm4a' : memo.mime.includes('ogg') ? 'ogg' : 'webm';
+        downloadBytes(`tourclicks-voice-${entry.date}-${Number(idx) + 1}.${ext}`, dataUrlToUint8Array(memo.dataUrl), memo.mime);
+      }
     }
   });
   document.getElementById('exportDay').addEventListener('click', () => {
@@ -4589,6 +5761,7 @@ function bindEvents() {
     state.settings.holidayPolicy = {
       holidayLeaveMode: document.getElementById('setHolidayLeaveMode').value || 'auto',
       defaultHolidayHours: Math.max(0, Math.min(24, Number(document.getElementById('setDefaultHolidayHours').value || 8))),
+      noncareerOfficeSize: document.getElementById('setNoncareerOfficeSize')?.value || 'medium',
       defaultExchangeCode: document.getElementById('setDefaultExchangeCode').value || '28',
       scheduleAwareDesignated: document.getElementById('setScheduleAwareDesignated').checked
     };
@@ -4741,6 +5914,10 @@ function bindEvents() {
     queueSave(); renderSettings(); renderToday(); renderCalendar();
   });
 
+  document.getElementById('setBackupIncludeAudio')?.addEventListener('change', e => {
+    state.settings.backupIncludeAudio = e.target.checked;
+    queueSave();
+  });
   document.getElementById('exportBackup').addEventListener('click', () => exportBackupJson('download'));
   document.getElementById('shareBackupBtn').addEventListener('click', () => exportBackupJson('share'));
   document.getElementById('importBackup').addEventListener('change', async e => {
@@ -4768,6 +5945,217 @@ function bindEvents() {
       renderAll();
       openSetupWizard(true);
       showToast('All local data erased.', 'warn');
+    }
+  });
+
+  // Craft / Carrier Profile, Quick-Logs & Flexible Guard Events
+  document.getElementById('setupCraftRole')?.addEventListener('change', e => {
+    syncSetupCarrierFields();
+    if (isCarrierRole(e.target.value)) {
+      applyTourSchedulePreset('setup', 'carrier');
+    }
+  });
+  document.getElementById('setCraftRole')?.addEventListener('change', () => {
+    syncCraftRoleSettingsUi();
+    saveCraftProfileFromSettings(true);
+  });
+  for (const id of ['setScheduleMode', 'setSdoAnchorDate', 'setSdoColor', 'setCcaStartDate', 'setLimitIncludeLunch', 'setAutoLunchCarrier']) {
+    document.getElementById(id)?.addEventListener('change', () => {
+      syncCraftRoleSettingsUi();
+      saveCraftProfileFromSettings(false);
+    });
+  }
+  document.getElementById('saveCraftRoleBtn')?.addEventListener('click', () => saveCraftProfileFromSettings(true));
+
+  const openCraftSettingsPanel = () => {
+    switchView('settings');
+    switchSettingsTab('setup');
+    const panel = document.getElementById('craftRoleSettingsPanel');
+    if (panel) {
+      panel.open = true;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  document.getElementById('carrierTodayHub')?.addEventListener('click', e => {
+    const openLog = e.target.closest('[data-open-carrier-log]');
+    if (openLog) {
+      openCarrierLogModal(openLog.getAttribute('data-open-carrier-log'));
+      return;
+    }
+    const viewPhoto = e.target.closest('[data-view-clog-photo]');
+    if (viewPhoto) {
+      openCarrierLogPhotoViewer(viewPhoto.getAttribute('data-view-clog-photo'));
+      return;
+    }
+    const editLog = e.target.closest('[data-edit-carrier-log]');
+    if (editLog) {
+      openCarrierLogModal('form_3996', editLog.getAttribute('data-edit-carrier-log'));
+      return;
+    }
+    const delLog = e.target.closest('[data-del-carrier-log]');
+    if (delLog) {
+      const id = delLog.getAttribute('data-del-carrier-log');
+      state.carrierLogs = (state.carrierLogs || []).filter(x => x.id !== id);
+      queueSave();
+      renderToday();
+      renderCalendar();
+      showToast('Carrier log removed.', 'info');
+      return;
+    }
+    if (e.target.closest('[data-carrier-toggle-route-edit]')) {
+      carrierRouteEditorOpen = !carrierRouteEditorOpen;
+      renderCarrierTodayHub(activeDate(), getDay(activeDate()));
+      document.querySelector('#inlineRouteOverrideInput')?.focus();
+      return;
+    }
+    if (e.target.closest('[data-carrier-cancel-route]')) {
+      carrierRouteEditorOpen = false;
+      renderCarrierTodayHub(activeDate(), getDay(activeDate()));
+      return;
+    }
+    const quickPick = e.target.closest('[data-quick-route-pick]');
+    if (quickPick) {
+      setManualRouteOverrideForDate(activeDate(), quickPick.getAttribute('data-quick-route-pick'));
+      showToast(`Route overridden for ${activeDate()}.`, 'good');
+      return;
+    }
+    if (e.target.closest('[data-carrier-save-route]')) {
+      const val = document.querySelector('#inlineRouteOverrideInput')?.value || '';
+      setManualRouteOverrideForDate(activeDate(), val);
+      showToast(val.trim() ? `Assigned Route ${val.trim()} for ${activeDate()}.` : 'Cleared route override.', 'good');
+      return;
+    }
+    if (e.target.closest('[data-carrier-clear-route]')) {
+      setManualRouteOverrideForDate(activeDate(), '');
+      showToast('Reset to default assigned route.', 'info');
+      return;
+    }
+    if (e.target.closest('[data-toggle-no-lunch-093]')) {
+      const d = getDay(activeDate());
+      d.noLunch093 = !d.noLunch093;
+      queueSave();
+      renderToday();
+      renderCalendar();
+      showToast(
+        d.noLunch093
+          ? 'Code 093 No-Lunch enabled — 30m auto-lunch deduction disabled for this day.'
+          : 'Auto-30m lunch (ELM 432.33) restored for this day.',
+        'info'
+      );
+      return;
+    }
+    if (e.target.closest('[data-open-craft-settings]')) {
+      openCraftSettingsPanel();
+    }
+  });
+
+  document.getElementById('flexCarrierGuardCard')?.addEventListener('click', e => {
+    if (e.target.closest('[data-open-schedule-proof]')) {
+      openScheduleProofModal(activeDate());
+      return;
+    }
+    const viewImg = e.target.closest('[data-view-proof-img]');
+    if (viewImg) {
+      openScheduleProofViewer(viewImg.getAttribute('data-view-proof-img'));
+      return;
+    }
+    const delProof = e.target.closest('[data-del-proof]');
+    if (delProof) {
+      const id = delProof.getAttribute('data-del-proof');
+      state.scheduleProofs = (state.scheduleProofs || []).filter(p => p.id !== id);
+      queueSave();
+      renderToday();
+      renderCalendar();
+      showToast('Schedule proof deleted.', 'info');
+      return;
+    }
+    const advTerm = e.target.closest('[data-advance-cca-term]');
+    if (advTerm) {
+      const nextDate = advTerm.getAttribute('data-advance-cca-term');
+      applyCraftProfileSideEffects({
+        ...(state.settings.userProfile || USER_PROFILE_DEFAULTS),
+        ccaStartDate: nextDate
+      });
+      queueSave();
+      renderAll();
+      showToast(`Updated CCA 360-day start date to ${nextDate}.`, 'good');
+      return;
+    }
+    if (e.target.closest('[data-toggle-no-lunch-093]')) {
+      const d = getDay(activeDate());
+      d.noLunch093 = !d.noLunch093;
+      queueSave();
+      renderToday();
+      renderCalendar();
+      showToast(
+        d.noLunch093
+          ? 'Code 093 No-Lunch enabled — 30m auto-lunch deduction disabled for this day.'
+          : 'Auto-30m lunch (ELM 432.33) restored for this day.',
+        'info'
+      );
+      return;
+    }
+    if (e.target.closest('[data-open-craft-settings]')) {
+      openCraftSettingsPanel();
+    }
+  });
+
+  document.getElementById('carrierLogDialog')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) e.currentTarget.close();
+    const minBtn = e.target.closest('[data-min-val]');
+    if (minBtn) {
+      const bar = minBtn.closest('[data-clog-min-target]');
+      const targetId = bar?.getAttribute('data-clog-min-target');
+      const inp = targetId ? document.getElementById(targetId) : null;
+      if (inp) inp.value = minBtn.getAttribute('data-min-val');
+    }
+  });
+  document.getElementById('closeCarrierLogDialog')?.addEventListener('click', () => document.getElementById('carrierLogDialog').close());
+  document.getElementById('cancelCarrierLogBtn')?.addEventListener('click', () => document.getElementById('carrierLogDialog').close());
+  document.getElementById('saveCarrierLogBtn')?.addEventListener('click', saveCarrierLogFromModal);
+  document.getElementById('clogPhotoInput')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingCarrierLogPhoto = await compressImage(file);
+      document.getElementById('clogPhotoLabel').textContent = `Attached: ${file.name}`;
+      const prev = document.getElementById('clogPhotoPreview');
+      if (prev) { prev.src = pendingCarrierLogPhoto.data; prev.classList.remove('hidden'); }
+      document.getElementById('clogPhotoClearBtn')?.classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message || 'Could not process form photo.', 'bad');
+    }
+  });
+  document.getElementById('clogPhotoClearBtn')?.addEventListener('click', () => {
+    pendingCarrierLogPhoto = null;
+    const inp = document.getElementById('clogPhotoInput');
+    if (inp) inp.value = '';
+    const prev = document.getElementById('clogPhotoPreview');
+    if (prev) { prev.src = ''; prev.classList.add('hidden'); }
+    document.getElementById('clogPhotoLabel').textContent = '+ Attach photo of signed 3996 / 1571';
+    document.getElementById('clogPhotoClearBtn')?.classList.add('hidden');
+  });
+
+  document.getElementById('scheduleProofDialog')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) e.currentTarget.close();
+  });
+  document.getElementById('closeScheduleProofDialog')?.addEventListener('click', () => document.getElementById('scheduleProofDialog').close());
+  document.getElementById('cancelScheduleProofBtn')?.addEventListener('click', () => document.getElementById('scheduleProofDialog').close());
+  document.getElementById('saveScheduleProofBtn')?.addEventListener('click', saveScheduleProofFromModal);
+  document.getElementById('proofImageInput')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingScheduleProofImage = await compressImage(file);
+      document.getElementById('proofImageLabel').textContent = `Selected: ${file.name}`;
+      const prev = document.getElementById('proofImagePreview');
+      if (prev) {
+        prev.src = pendingScheduleProofImage.data;
+        prev.classList.remove('hidden');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not process schedule photo.', 'bad');
     }
   });
 
@@ -4826,6 +6214,11 @@ function bindEvents() {
     renderTimers();
     if (document.querySelector('.view.active')?.id === 'today') {
       renderRetirementCountdown(false);
+      if (isFlexibleCarrierRole()) {
+        const dt = activeDate();
+        const d = state.days?.[dt];
+        if (d?.beginTour && !d?.endTour) renderFlexCarrierGuard(dt, d);
+      }
     }
     if (document.querySelector('.view.active')?.id === 'timelineView') {
       refreshLiveEntryTime(false);

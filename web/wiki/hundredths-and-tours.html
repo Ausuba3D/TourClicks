@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>USPS Hundredths Time (0.01 hr = 36s) &amp; Tour 1 Service-Day Guide — TourClicks Wiki</title>
+  <meta name="description" content="Learn how USPS decimal hundredths time works (0.01 hr = 36 seconds), how to log BT/OL/IL/ET clock rings, use the Personal Offset ET calculator, and track Tour 1 overnight service days in TourClicks." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/hundredths-and-tours.html" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./"><img src="../icons/tourclicks-icon.png" alt="TourClicks" /><span>TourClicks Wiki</span></a>
+      <div class="wiki-actions"><a class="wiki-btn primary" href="../">Open TourClicks App →</a></div>
+    </div>
+  </header>
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a class="active" href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+    <article class="wiki-article">
+      <h1>USPS Hundredths Time &amp; Tour 1 Overnight Service Days</h1>
+      <p class="wiki-lead">USPS timeclocks (TACS / EBR / MDD scanners) divide every hour into <b>100 clicks</b> (hundredths of an hour): <code>0.01 hr = 36 seconds</code> and <code>0.10 hr = 6 minutes</code> (Handbook F-21 §143).</p>
+
+      <h2>Quick USPS Hundredths Reference</h2>
+      <table>
+        <tr><th>Minutes</th><th>USPS Clicks</th><th>Minutes</th><th>USPS Clicks</th><th>Minutes</th><th>USPS Clicks</th></tr>
+        <tr><td>3 min</td><td><code>0.05</code></td><td>20 min</td><td><code>0.33</code></td><td>40 min</td><td><code>0.67</code></td></tr>
+        <tr><td>5 min</td><td><code>0.08</code></td><td>25 min</td><td><code>0.42</code></td><td>45 min</td><td><code>0.75</code></td></tr>
+        <tr><td>6 min</td><td><code>0.10</code></td><td>30 min</td><td><code>0.50</code></td><td>50 min</td><td><code>0.83</code></td></tr>
+        <tr><td>10 min</td><td><code>0.17</code></td><td>35 min</td><td><code>0.58</code></td><td>55 min</td><td><code>0.92</code></td></tr>
+        <tr><td>15 min</td><td><code>0.25</code></td><td>36 min</td><td><code>0.60</code></td><td>60 min</td><td><code>1.00</code></td></tr>
+      </table>
+
+      <h2>Daily 4-Ring Workflow (`BT`, `OL`, `IL`, `ET`)</h2>
+      <ul>
+        <li><b>Hero Stamp Button:</b> Tap the centered <b>Stamp BT / OL / IL / ET Now</b> button on <b>Today</b> to stamp the next ring at the exact second.</li>
+        <li><b>USPS 100s or AM/PM:</b> Simple mode defaults to <code>USPS 100s</code> (e.g. <code>05.00</code>, <code>13.50</code>) with a 1-tap switch to <code>AM/PM</code>.</li>
+        <li><b>Smart Lunch Countdown:</b> Choose <code>30 min</code>, <code>60 min</code>, or <code>Custom</code> (silently defaults to adjusted minutes if you arrived late) and view your exact Target <code>IL</code> ring time.</li>
+      </ul>
+
+      <h2>Tour 1 Cross-Midnight Service-Day Rule</h2>
+      <p>In TACS / LiteBlue, an overnight Tour 1 shift (for example <code>10:00 PM Friday → 6:30 AM Saturday</code>) belongs to <b>Saturday's USPS Service Day</b> because the majority of scheduled hours fall after midnight.</p>
+      <div class="wiki-callout">
+        <b>Sticky Open-Tour Lock:</b> Once you stamp <code>BT</code> on an overnight shift, TourClicks stays locked on that Service Day card across midnight so <code>OL</code>, <code>IL</code>, and <code>ET</code> never split onto two different dates. <b>PS Form 1260</b> automatically rolls the <code>MMDD</code> column forward at midnight.
+      </div>
+
+      <h2>Calculator &amp; Personal Offset ET</h2>
+      <p>The <b>Calculator</b> tab combines a compact 2-way <code>100s ⇄ Clock</code> converter with an auto-loaded <b>Personal Offset ET</b> card that pulls Today's punches immediately. Expand <b>Plan early leave or edit times</b> for what-if planning without modifying your saved timecard.</p>
+
+      <div class="wiki-footer"><a href="./">← Back to Wiki Home</a> · <a href="overtime-and-postal-week.html">Next: Overtime, POT &amp; 093 No-Lunch →</a></div>
+    </article>
+  </div>
+</body>
+</html>

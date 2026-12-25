@@ -11,12 +11,13 @@
 <p align="center">
   <a href="https://ausuba3d.github.io/TourClicks/"><img src="https://img.shields.io/badge/Launch_App-TourClicks_PWA-2563EB?style=for-the-badge&logo=pwa&logoColor=white" alt="Launch TourClicks PWA" /></a>
   <a href="https://github.com/Ausuba3D/TourClicks/actions/workflows/verify-web.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ausuba3D/TourClicks/verify-web.yml?branch=main&style=for-the-badge&label=PWA%20Build" alt="PWA Build Status" /></a>
-  <img src="https://img.shields.io/badge/Version-2.2.0-0EA5E9?style=for-the-badge" alt="Version 2.2.0" />
+  <img src="https://img.shields.io/badge/Version-2.3.0-0EA5E9?style=for-the-badge" alt="Version 2.3.0" />
   <img src="https://img.shields.io/badge/Privacy-100%25_Local--First-059669?style=for-the-badge" alt="100% Local-First" />
 </p>
 
 <p align="center">
   <a href="https://ausuba3d.github.io/TourClicks/"><b>Live App</b></a> ·
+  <a href="https://ausuba3d.github.io/TourClicks/wiki/"><b>App Wiki</b></a> ·
   <a href="#quick-install"><b>Quick Install</b></a> ·
   <a href="#core-capabilities"><b>Capabilities</b></a> ·
   <a href="#tutorials--user-guides"><b>User Guides</b></a> ·
@@ -50,7 +51,8 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 
 ### 1. Action-First Daily Timecard, Simple/Full Mode & Smart Lunch Countdown
 - **Simple & Full UI Modes + `USPS 100s | AM/PM` Switch & Compact Header Menu:** Defaults to a clean **Simple** interface with a compact top-bar mode badge, collapsible quick-actions menu (`⚙` Settings, `ⓘ` About, `☀/🌙` Theme, `☕` Support), a large centered **Stamp** button, and **USPS decimal hundredths (`0.01 hr = 36s`)** primary inputs (plus a 1-tap `AM/PM` toggle or **Full** dual-input mode).
-- **Postal Week `40h` OT & `56h` Penalty OT Progress Bar:** Live Saturday–Friday postal workweek rollup tracking straight time, paid holiday/leave credit toward `40h` (`ELM 434.131`), daily/weekly overtime (`> 8h/day` or `> 40h/week`), penalty overtime (`> 10h/day` or `> 56h/week`), nonscheduled-day overtime, night differential (`18:00–06:00`), and December penalty-overtime exclusion windows.
+- **Postal Week `40h` OT, `56h` Penalty OT, 2nd NS Day & `60h / 2.5×` Tracker:** Live Saturday–Friday postal workweek rollup tracking straight time, paid holiday/leave credit toward `40h` (`ELM 434.131`), daily/weekly OT, Penalty OT (including 2nd NS day `2.0×` per `Art. 8.4.E` and automatic `NPMHU` Mail Handler no-POT exclusion per `ELM Exh. 434.141c`), `Art. 8.4.G` `2.5×` (`>12h/day` or `>60h/week`, active even in December), night differential (`18:00–06:00`), and City Carrier auto-30m lunch (`ELM 432.33`) with 1-tap `093 No-Lunch`.
+- **City Carrier, T-6 Technician, CCA & PTF Craft Profiles:** Profile-gated 6-week color-coded rotating SDO calendar (plus fixed-SDO station & rotating Clerk/T-7 support), T-6 5-route swing mapping with per-date overrides, contextual `PS Form 3996`, `Bump / Pivot`, and `PS Form 1571` quick-logs with signed-copy photos, CCA/PTF live `12-Hour Limit` monitor (`ELM 432.32`), Posted Schedule Proofs, and CCA 360-day term & 5-day Break-in-Service countdown (`BIS`).
 - **Chronological Tour Ribbon & Smart Lunch Countdown:** Visual day-composition timeline with a 6-hour lunch marker plus a timestamp-backed **Lunch Countdown** featuring `30 min`, `60 min`, and **`Custom`** minutes (silently defaulting to your adjusted minutes when arriving late) alongside your exact target **`IL`** ring time in both `100s` and `AM/PM`.
 - **Optional Live Retirement Countdown:** Ticks live (`Years · Months · Days · HH:MM:SS`) alongside **USPS Pay Periods (`PP`) remaining** and **Scheduled Workdays remaining** (automatically excluding regular `N/S` days and USPS holidays), pinnable to the bottom or top of `Today`.
 - **Tour 1, Cross-Midnight Support & 1-Tap Tour Presets:** Quick **Tour 2 / Carrier / Tour 3 / Tour 1** schedule presets and `N/S` day pills, sticky open-tour lock across midnight, automatic USPS Tour 1 Service-Day targeting (majority-hours rule), and automatic per-row `MMDD` midnight rollover on PS Form 1260.
@@ -71,7 +73,7 @@ Open **[https://ausuba3d.github.io/TourClicks/](https://ausuba3d.github.io/TourC
 - **Postal Pay-Period Calendar:** Alternating 14-day pay-period shading, `PP` start Saturdays, biweekly paydays (`PAY`), official & designated holidays (`H` / `DH` / `NS·H`), `NS` days, and dot indicators.
 
 ### 5. Timeline Documentation, Reports & On-Device LiteBlue OCR
-- **Timestamped Workplace Timeline:** Record work notes, instructions received, equipment issues, and safety observations with live `HH:MM` ↔ hundredths sync and locally compressed photo attachments.
+- **Timestamped Workplace Timeline & Offline Voice Memos:** Record work notes, instructions received, equipment issues, safety observations, locally compressed photos, and offline personal voice memos (`24 kbps` Opus/MP4 + optional Speech-to-Text dictation).
 - **Privacy-Aware PDF & CSV Reports:** Export multi-page styled PDFs or CSV spreadsheets in **Private** (full profile), **Union / Steward** (masked EIN), or **Shareable** (EIN omitted) mode.
 - **On-Device WebAssembly OCR Comparison:** Crop LiteBlue **Virtual Timecard** or **ePayroll** screenshots and run private in-browser OCR (`Tesseract.js` with dark-mode contrast enhancement) to flag payroll discrepancies while classifying `≤ 90s` phone-vs-clock differences as a **Small clock variance**.
 
@@ -105,7 +107,7 @@ TourClicks/
 ├── brand/                  # Official TourClicks logo wordmark & app icon assets
 ├── docs/tutorials/         # PDF and editable DOCX user guides
 ├── tools/verify_release.py # Automated release, branding & security verification
-└── web/                    # TourClicks 2.2 Pure PWA source
+└── web/                    # TourClicks 2.3 Pure PWA source & GitHub Pages Wiki
     ├── index.html          # App shell, views & PS Form 3971 / 1260 modals
     ├── manifest.webmanifest# Installable WebAPK & PWA manifest
     ├── sw.js               # Offline Service Worker & WASM OCR runtime cache

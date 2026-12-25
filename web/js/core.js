@@ -3,7 +3,7 @@
    ========================================================================== */
 'use strict';
 
-const TC_VERSION = '2.2.0';
+const TC_VERSION = '2.3.0';
 // Keep DB_NAME='janus-timebook-db' so existing IndexedDB records & JSON backups migrate 100% intact
 const DB_NAME = 'janus-timebook-db';
 const DB_VERSION = 2;
@@ -58,11 +58,21 @@ const TIMER_DEFAULTS = {
 };
 
 const HOLIDAY_POLICY_DEFAULTS = {
-  holidayLeaveMode: 'auto', // 'auto' (Career = paid Code 58, Noncareer = 0h unless overridden), 'always', 'off'
+  holidayLeaveMode: 'auto', // 'auto' (Career = 11 paid Code 58, Noncareer = 6 paid holidays by office size), 'always', 'off'
   scheduleAwareDesignated: true,
   defaultHolidayHours: 8,
-  defaultExchangeCode: '28'
+  defaultExchangeCode: '28',
+  noncareerOfficeSize: 'medium' // 'large' (8h, 200-workyear) | 'medium' (6h, standard) | 'small' (4h, POStPlan)
 };
+
+const NONCAREER_6_PAID_HOLIDAYS = new Set([
+  "New Year's Day",
+  'Memorial Day',
+  'Independence Day',
+  'Labor Day',
+  'Thanksgiving Day',
+  'Christmas Day'
+]);
 
 const LEAVE_POLICY_DEFAULTS = {
   accrualMode: 'career-ft',      // 'career-ft' (Full-Time Career), 'career-pt' (PTF / PTR), 'noncareer' (PSE / CCA / MHA)
@@ -92,9 +102,47 @@ const LEAVE_CHECKPOINT_DEFAULTS = {
 
 const TOUR_SCHEDULE_PRESETS = {
   tour2:   { label: 'Tour 2 · Day (5:00a–1:30p)',       start: '05:00:00', end: '13:30:00', lunchMinutes: 30, nsDays: [0, 6] },
-  carrier: { label: 'Carrier / Window (7:30a–4:00p)',   start: '07:30:00', end: '16:00:00', lunchMinutes: 30, nsDays: [0, 3] },
+  carrier: { label: 'Carrier · Day (7:30a–4:00p)',      start: '07:30:00', end: '16:00:00', lunchMinutes: 30, nsDays: [0, 3] },
+  carrier8:{ label: 'Carrier · 8:00a–4:30p',            start: '08:00:00', end: '16:30:00', lunchMinutes: 30, nsDays: [0, 3] },
   tour3:   { label: 'Tour 3 · Evening (2:00p–10:30p)',  start: '14:00:00', end: '22:30:00', lunchMinutes: 30, nsDays: [0, 6] },
   tour1:   { label: 'Tour 1 · Overnight (10:00p–6:30a)',start: '22:00:00', end: '06:30:00', lunchMinutes: 30, nsDays: [5, 6] }
+};
+
+const VALID_CRAFT_ROLES = new Set([
+  'standard',
+  'carrier_regular',
+  'carrier_t6',
+  'carrier_cca',
+  'carrier_ptf'
+]);
+
+const CRAFT_ROLE_LABELS = {
+  standard: 'Standard / Other (Maintenance · Clerk · Mail Handler)',
+  carrier_regular: 'Regular City Carrier',
+  carrier_t6: 'T-6 Carrier Technician',
+  carrier_cca: 'CCA (City Carrier Assistant)',
+  carrier_ptf: 'PTF (Part-Time Flexible Carrier)'
+};
+
+const CRAFT_ROLE_SHORT = {
+  standard: 'Standard',
+  carrier_regular: 'Regular Carrier',
+  carrier_t6: 'T-6 Technician',
+  carrier_cca: 'CCA',
+  carrier_ptf: 'PTF'
+};
+
+const USER_PROFILE_DEFAULTS = {
+  craftRole: 'standard',     // 'standard' | 'carrier_regular' | 'carrier_t6' | 'carrier_cca' | 'carrier_ptf'
+  scheduleMode: 'auto',      // 'auto' | 'rotating' | 'fixed' (supports Fixed-SDO carrier stations & Rotating Clerk/T-7 bids)
+  sdoAnchorDate: '',         // ISO YYYY-MM-DD of any known Mon–Sat rotating SDO
+  sdoColor: 'sky',           // 'sky' | 'amber' | 'emerald' | 'rose' | 'violet'
+  sdoGroup: '',              // Optional NALC Group A–F label
+  regularRouteId: '',        // Regular route ID for carrier_regular
+  t6RouteMap: { 1: '', 2: '', 3: '', 4: '', 5: '' }, // 5-route swing map (cycle slot 1..5 -> route ID)
+  ccaStartDate: '',          // ISO YYYY-MM-DD appointment start date for 360-day term & 5-day break
+  limitIncludeLunch: true,   // Include meal period in 12.00h daily span limit (ELM 432.32)
+  autoLunchCarrier: true     // Auto-deduct 30m lunch past 6.00h when OL/IL unpunched unless 093 No-Lunch active (ELM 432.33)
 };
 
 const defaultScheduleByWeekday = {
@@ -119,10 +167,11 @@ const defaultSchedule = {
 
 const DEFAULT_STATE = {
   settings: {
-    schemaVersion: 8,
+    schemaVersion: 9,
     setupComplete: false,
     uiMode: 'simple',
     simpleTimeFormat: 'usps',
+    userProfile: USER_PROFILE_DEFAULTS,
     retirement: RETIREMENT_DEFAULTS,
     scheduleByWeekday: defaultScheduleByWeekday,
     schedule: defaultSchedule,
@@ -151,6 +200,7 @@ const DEFAULT_STATE = {
     reportPrivacy: 'union',
     ps3971: { payLocation: '', daCode: '', contact: '', doNotCall: false },
     ps1260: { payLocation: '', route: '', operationNo: '' },
+    backupIncludeAudio: true,
     lastBackupAt: ''
   },
   timers: TIMER_DEFAULTS,
@@ -160,7 +210,10 @@ const DEFAULT_STATE = {
   fmlaCases: [],
   holidays: [],
   comparisons: [],
-  leaveSyncHistory: []
+  leaveSyncHistory: [],
+  carrierLogs: [],
+  scheduleProofs: [],
+  routeOverrides: {}
 };
 
 let state = structuredClone(DEFAULT_STATE);
@@ -540,14 +593,450 @@ function weeklyScheduleForDay(weekday) {
   return normalizeWeeklyScheduleEntry(state.settings.scheduleByWeekday?.[weekday], weekday);
 }
 
-function effectiveScheduleForDate(date) {
+/* ==================== CRAFT / CARRIER PROFILE, 6-WEEK SDO, T-6, 12H & 360D ENGINE ==================== */
+function normalizeUserProfile(raw = {}) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const craftRole = VALID_CRAFT_ROLES.has(src.craftRole) ? src.craftRole : 'standard';
+  const scheduleMode = ['auto', 'rotating', 'fixed'].includes(src.scheduleMode) ? src.scheduleMode : 'auto';
+  const validColors = new Set(['sky', 'amber', 'emerald', 'rose', 'violet']);
+  const sdoColor = validColors.has(src.sdoColor) ? src.sdoColor : 'sky';
+  const rawMap = (src.t6RouteMap && typeof src.t6RouteMap === 'object') ? src.t6RouteMap : {};
+  const t6RouteMap = {};
+  for (let slot = 1; slot <= 5; slot++) {
+    t6RouteMap[slot] = String(rawMap[slot] ?? rawMap[String(slot)] ?? '').trim();
+  }
+  for (const [k, v] of Object.entries(rawMap)) {
+    const n = Number(k);
+    if (Number.isInteger(n) && (n < 1 || n > 5) && String(v ?? '').trim()) {
+      t6RouteMap[n] = String(v).trim();
+    }
+  }
+  const cleanIso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+  return {
+    craftRole,
+    scheduleMode,
+    sdoAnchorDate: cleanIso(src.sdoAnchorDate),
+    sdoColor,
+    sdoGroup: String(src.sdoGroup ?? '').trim().slice(0, 12),
+    regularRouteId: String(src.regularRouteId ?? '').trim().slice(0, 12),
+    t6RouteMap,
+    ccaStartDate: cleanIso(src.ccaStartDate),
+    limitIncludeLunch: src.limitIncludeLunch !== false,
+    autoLunchCarrier: src.autoLunchCarrier !== false
+  };
+}
+
+function getCraftRole(userProfile = state?.settings?.userProfile) {
+  const r = userProfile?.craftRole;
+  return VALID_CRAFT_ROLES.has(r) ? r : 'standard';
+}
+
+function isCarrierRole(role = getCraftRole()) {
+  return String(role || '').startsWith('carrier_');
+}
+
+function isRotatingCarrierRole(role = getCraftRole()) {
+  return role === 'carrier_regular' || role === 'carrier_t6';
+}
+
+function isFlexibleCarrierRole(role = getCraftRole()) {
+  return role === 'carrier_cca' || role === 'carrier_ptf';
+}
+
+function effectiveSdoMode(userProfile = state?.settings?.userProfile) {
+  const up = normalizeUserProfile(userProfile);
+  if (isFlexibleCarrierRole(up.craftRole)) return 'flexible';
+  if (up.scheduleMode === 'rotating' || up.scheduleMode === 'fixed') return up.scheduleMode;
+  return isRotatingCarrierRole(up.craftRole) ? 'rotating' : 'fixed';
+}
+
+function usesRotatingSdo(userProfile = state?.settings?.userProfile) {
+  const up = normalizeUserProfile(userProfile);
+  return effectiveSdoMode(up) === 'rotating' && Boolean(up.sdoAnchorDate);
+}
+
+/**
+ * Returns the Saturday ISO date (YYYY-MM-DD) starting the USPS Sat–Fri Postal Service Week containing `dateIso`.
+ */
+function postalWeekStartIso(dateIso) {
+  const d = parseDate(dateIso);
+  const dow = d.getDay(); // 0=Sun..6=Sat
+  const daysSinceSat = (dow + 1) % 7;
+  return addDaysIso(dateIso, -daysSinceSat);
+}
+
+/**
+ * Pure 6-week USPS / NALC Rotating Scheduled Day Off (SDO) calculator.
+ * Given any known Mon–Sat rotating SDO `sdoAnchorDate`, projects the 6-week cycle
+ * forward and backward across arbitrary month, leap-year, and year boundaries:
+ * - Sunday is always off.
+ * - Each Sat–Fri Postal Week, the rotating Mon–Sat SDO advances by +1 weekday
+ *   (Mon -> Tue -> Wed -> Thu -> Fri -> Sat -> Mon), automatically producing the
+ *   3-day Fri+Sat+Sun Long Weekend followed by the 6-day Mon–Sat Long Week.
+ * - On scheduled workdays, `swingSlot` (1..5) identifies which of the 5 regular routes
+ *   on a T-6 Carrier Technician's string has its rotating SDO on `dateIso`.
+ */
+function calcRotatingSdoInfo(dateIso, sdoAnchorDate) {
+  if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso))) {
+    return {
+      valid: false, isSunday: false, isRotatingSdo: false, isSdo: false,
+      sdoWeekday: null, sdoDateInWeek: '', swingSlot: null, isLongWeekend: false,
+      cycleWeek: null, anchorWasSunday: false
+    };
+  }
+  const d = parseDate(dateIso);
+  const dow = d.getDay();
+  const isSunday = dow === 0;
+  if (!sdoAnchorDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(sdoAnchorDate))) {
+    return {
+      valid: false, isSunday, isRotatingSdo: false, isSdo: isSunday,
+      sdoWeekday: null, sdoDateInWeek: '', swingSlot: null, isLongWeekend: false,
+      cycleWeek: null, anchorWasSunday: false
+    };
+  }
+
+  const anchorDow = parseDate(sdoAnchorDate).getDay();
+  const anchorWasSunday = anchorDow === 0;
+  const anchorIdx = anchorWasSunday ? 0 : (anchorDow - 1); // 0=Mon..5=Sat
+  const anchorWeekSat = postalWeekStartIso(sdoAnchorDate);
+  const targetWeekSat = postalWeekStartIso(dateIso);
+  const weeksDiff = Math.round(dateDiff(targetWeekSat, anchorWeekSat) / 7);
+  const sdoIdxInWeek = mod(anchorIdx + weeksDiff, 6); // 0=Mon..5=Sat
+  const sdoWeekday = sdoIdxInWeek + 1; // 1=Mon..6=Sat
+  const sdoDateInWeek = addDaysIso(targetWeekSat, sdoWeekday === 6 ? 0 : sdoWeekday + 1);
+
+  const monSatIdx = isSunday ? -1 : (dow - 1);
+  const isRotatingSdo = !isSunday && monSatIdx === sdoIdxInWeek;
+  const isSdo = isSunday || isRotatingSdo;
+  const isLongWeekend =
+    (dow === 5 && sdoIdxInWeek === 4) ||
+    ((dow === 6 || dow === 0) && sdoIdxInWeek === 5);
+  const swingSlot = (!isSdo && monSatIdx >= 0) ? mod(monSatIdx - sdoIdxInWeek, 6) : null;
+
+  return {
+    valid: true,
+    isSunday,
+    isRotatingSdo,
+    isSdo,
+    sdoWeekday,
+    sdoDateInWeek,
+    swingSlot, // 1..5 on workdays
+    isLongWeekend,
+    cycleWeek: sdoIdxInWeek + 1, // 1..6
+    anchorWasSunday
+  };
+}
+
+/**
+ * Pure T-6 Route Swing resolver for `dateIso` from `t6RouteMap` and `sdoAnchorDate`.
+ */
+function resolveT6RouteForDate(dateIso, t6RouteMap = {}, sdoAnchorDate = '', sdoMode = 'rotating') {
+  if (sdoMode === 'fixed') {
+    const dow = dateIso ? parseDate(dateIso).getDay() : 0;
+    const sched = weeklyScheduleForDay(dow);
+    if (sched.isNonScheduled) {
+      return { routeId: '', swingSlot: null, sdo: { valid: true, isSunday: dow === 0, isRotatingSdo: false, isSdo: true } };
+    }
+    // Map the 5 scheduled workdays (Mon..Sat in weekday order) to Swing Slots 1..5
+    const workWeekdays = [1, 2, 3, 4, 5, 6].filter(wd => !weeklyScheduleForDay(wd).isNonScheduled);
+    const idx = workWeekdays.indexOf(dow);
+    const slot = idx >= 0 && idx < 5 ? (idx + 1) : (dow >= 1 && dow <= 5 ? dow : null);
+    const routeId = slot ? String(t6RouteMap?.[slot] ?? t6RouteMap?.[String(slot)] ?? '').trim() : '';
+    return { routeId, swingSlot: slot, sdo: { valid: true, isSunday: false, isRotatingSdo: false, isSdo: false } };
+  }
+  const sdo = calcRotatingSdoInfo(dateIso, sdoAnchorDate);
+  if (!sdo.valid) {
+    const dow = dateIso ? parseDate(dateIso).getDay() : 0;
+    const fallback = dow >= 1 && dow <= 5 ? String(t6RouteMap?.[dow] ?? '').trim() : '';
+    return { routeId: fallback, swingSlot: dow >= 1 && dow <= 5 ? dow : null, sdo };
+  }
+  if (sdo.isSdo || !sdo.swingSlot) {
+    return { routeId: '', swingSlot: null, sdo };
+  }
+  const routeId = String(t6RouteMap?.[sdo.swingSlot] ?? t6RouteMap?.[String(sdo.swingSlot)] ?? '').trim();
+  return { routeId, swingSlot: sdo.swingSlot, sdo };
+}
+
+/**
+ * Resolves the active route assignment for `dateIso`, checking per-date manual overrides first.
+ */
+function resolveAssignedRouteForDate(
+  dateIso,
+  userProfile = state?.settings?.userProfile,
+  routeOverrides = state?.routeOverrides
+) {
+  const up = normalizeUserProfile(userProfile);
+  const role = up.craftRole;
+  const sdoMode = effectiveSdoMode(up);
+  const ovRaw = routeOverrides && Object.prototype.hasOwnProperty.call(routeOverrides, dateIso)
+    ? String(routeOverrides[dateIso] ?? '').trim()
+    : '';
+
+  if (role === 'carrier_t6') {
+    const t6 = resolveT6RouteForDate(dateIso, up.t6RouteMap, up.sdoAnchorDate, sdoMode);
+    return {
+      routeId: ovRaw || t6.routeId,
+      defaultRouteId: t6.routeId,
+      isOverride: Boolean(ovRaw),
+      swingSlot: t6.swingSlot,
+      sdo: t6.sdo
+    };
+  }
+  if (role === 'carrier_regular') {
+    const sdo = sdoMode === 'rotating' ? calcRotatingSdoInfo(dateIso, up.sdoAnchorDate) : null;
+    return {
+      routeId: ovRaw || up.regularRouteId,
+      defaultRouteId: up.regularRouteId,
+      isOverride: Boolean(ovRaw),
+      swingSlot: null,
+      sdo
+    };
+  }
+  return {
+    routeId: ovRaw,
+    defaultRouteId: '',
+    isOverride: Boolean(ovRaw),
+    swingSlot: null,
+    sdo: null
+  };
+}
+
+/**
+ * Pure 360-Day CCA Appointment & 5-Day Break-in-Service calculator across month/year boundaries.
+ * - Day 1 = `ccaStartDate`
+ * - Day 360 = `addDaysIso(ccaStartDate, 359)` (last day of 360-day term)
+ * - 5-Day Break in Service = `addDaysIso(ccaStartDate, 360)` .. `addDaysIso(ccaStartDate, 364)` (inclusive)
+ * - Next Term Day 1 = `addDaysIso(ccaStartDate, 365)`
+ */
+function calcCca360TermStatus(ccaStartDate, refDateIso = todayIso()) {
+  if (!ccaStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(ccaStartDate)) || !refDateIso) {
+    return null;
+  }
+  const termEndDate = addDaysIso(ccaStartDate, 359);
+  const breakStartDate = addDaysIso(ccaStartDate, 360);
+  const breakEndDate = addDaysIso(ccaStartDate, 364);
+  const nextTermStartDate = addDaysIso(ccaStartDate, 365);
+
+  const elapsed = dateDiff(refDateIso, ccaStartDate); // 0 on Day 1
+  const termDay = elapsed + 1;
+  const daysToDay360 = dateDiff(termEndDate, refDateIso);
+  const daysToBreakStart = dateDiff(breakStartDate, refDateIso);
+
+  let phase = 'active_term';
+  let breakDayNumber = null;
+  if (refDateIso < ccaStartDate) {
+    phase = 'pre_term';
+  } else if (refDateIso >= breakStartDate && refDateIso <= breakEndDate) {
+    phase = 'in_break';
+    breakDayNumber = dateDiff(refDateIso, breakStartDate) + 1; // 1..5
+  } else if (refDateIso > breakEndDate) {
+    phase = 'post_break';
+  }
+
+  return {
+    ccaStartDate,
+    refDateIso,
+    termDay,
+    clampedTermDay: Math.max(0, Math.min(360, termDay)),
+    termEndDate,
+    breakStartDate,
+    breakEndDate,
+    nextTermStartDate,
+    daysToDay360,
+    daysRemaining: Math.max(0, daysToDay360),
+    daysToBreakStart,
+    phase,
+    breakDayNumber,
+    isWarningWindow: phase === 'active_term' && daysToBreakStart <= 30,
+    progressPct: Math.max(0, Math.min(100, (Math.max(0, Math.min(360, termDay)) / 360) * 100))
+  };
+}
+
+function isCcaBreakInServiceDate(dateIso, ccaStartDate) {
+  const info = calcCca360TermStatus(ccaStartDate, dateIso);
+  return Boolean(info && info.phase === 'in_break');
+}
+
+/**
+ * Pure 12-Hour Daily Work Limit monitor (ELM 432.32 / NALC Article 8.5.G).
+ * Calculates daily worked and total-span hours from recorded clock rings (or live open tour when allowLive=true),
+ * respecting configured lunch/meal handling (`includeLunch`).
+ */
+function calcDaily12HourLimitStatus(day, dateIso = '', opts = {}) {
+  const limitMinutes = Math.max(60, Math.round(Number(opts.limitHours ?? 12) * 60));
+  const warnMinutes = Math.max(30, Math.round(Number(opts.warningThresholdHours ?? 11) * 60));
+  const includeLunch = opts.includeLunch !== false;
+  const allowLive = Boolean(opts.allowLive);
+  const now = (opts.now && typeof opts.now.getTime === 'function') ? new Date(opts.now.getTime()) : new Date();
+
+  if (!day || !day.beginTour) {
+    return {
+      status: 'idle',
+      includeLunch,
+      workedMinutes: 0,
+      lunchMinutes: 0,
+      countedMinutes: 0,
+      countedHours: 0,
+      limitMinutes,
+      remainingMinutes: limitMinutes,
+      exceededByMinutes: 0,
+      pct: 0,
+      stopClockTime: '',
+      stopClockUsps: '',
+      isLiveOpen: false
+    };
+  }
+
+  const bMin = minutesOf(day.beginTour);
+  const oMin = minutesOf(day.outLunch);
+  const iMin = minutesOf(day.inLunch);
+  const eMin = minutesOf(day.endTour);
+  const configuredLunch = Math.max(0, Number(day.lunchMinutes ?? state?.settings?.lunchMinutes ?? 30));
+
+  // Stop-clock ET calculation from Begin Tour
+  const maxSpanFromBt = includeLunch ? limitMinutes : (limitMinutes + (oMin != null && iMin != null ? Math.max(0, canonicalAfter(iMin, canonicalAfter(oMin, bMin)) - canonicalAfter(oMin, bMin)) : configuredLunch));
+  let stopClockTime = '';
+  if (bMin != null) {
+    const stopSec = mod(Math.round((bMin + maxSpanFromBt) * 60), 86400);
+    stopClockTime = `${pad(Math.floor(stopSec / 3600))}:${pad(Math.floor((stopSec % 3600) / 60))}:${pad(stopSec % 60)}`;
+  }
+  const stopClockUsps = stopClockTime ? formatUspsFromClock(stopClockTime) : '';
+
+  let workedMinutes = 0;
+  let lunchMinutes = 0;
+  let isLiveOpen = false;
+
+  if (bMin != null && eMin != null) {
+    const c = calcDay(day);
+    workedMinutes = Math.max(0, Number(c.worked || 0));
+    lunchMinutes = Math.max(0, Number(c.lunch || 0));
+  } else if (allowLive && bMin != null && eMin == null) {
+    const baseIso = dateIso ? btCalendarDateForCard(dateIso, day) : isoDate(now);
+    const diffDays = dateDiff(isoDate(now), baseIso);
+    if (diffDays >= -1 && diffDays <= 1) {
+      const nowMin = diffDays * 1440 + now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+      if (nowMin >= bMin) {
+        isLiveOpen = true;
+        if (oMin != null && iMin != null) {
+          const oA = canonicalAfter(oMin, bMin);
+          const iA = canonicalAfter(iMin, oA);
+          lunchMinutes = Math.max(0, iA - oA);
+          workedMinutes = Math.max(0, (Math.min(nowMin, oA) - bMin) + Math.max(0, nowMin - iA));
+        } else if (oMin != null && iMin == null) {
+          const oA = canonicalAfter(oMin, bMin);
+          workedMinutes = Math.max(0, Math.min(nowMin, oA) - bMin);
+          lunchMinutes = Math.max(0, nowMin - oA);
+        } else {
+          workedMinutes = Math.max(0, nowMin - bMin);
+          lunchMinutes = 0;
+        }
+      }
+    }
+  }
+
+  const countedMinutes = includeLunch ? (workedMinutes + lunchMinutes) : workedMinutes;
+  const countedHours = countedMinutes / 60;
+  const remainingMinutes = Math.max(0, limitMinutes - countedMinutes);
+  const exceededByMinutes = Math.max(0, countedMinutes - limitMinutes);
+  const pct = Math.max(0, Math.min(100, (countedMinutes / limitMinutes) * 100));
+
+  let status = 'ok';
+  if (!day.endTour && !isLiveOpen) status = 'idle';
+  else if (countedMinutes >= limitMinutes - 0.01) status = 'exceeded';
+  else if (countedMinutes >= warnMinutes - 0.01) status = 'approaching';
+
+  return {
+    status,
+    includeLunch,
+    workedMinutes,
+    lunchMinutes,
+    countedMinutes,
+    countedHours,
+    limitMinutes,
+    remainingMinutes,
+    exceededByMinutes,
+    pct,
+    stopClockTime,
+    stopClockUsps,
+    isLiveOpen
+  };
+}
+
+function defaultWorkdayShiftHoursTemplate(weekday) {
+  const direct = weeklyScheduleForDay(weekday);
+  if (!direct.isNonScheduled) return direct;
+  for (const cand of [1, 2, 3, 4, 5, 6, 0]) {
+    const s = weeklyScheduleForDay(cand);
+    if (!s.isNonScheduled) return s;
+  }
+  return direct;
+}
+
+/**
+ * Date-aware template schedule resolving Fixed Weekly (`standard`),
+ * 6-Week Rotating SDOs (`carrier_regular` / `carrier_t6`), and Flexible (`carrier_cca` / `carrier_ptf`).
+ */
+function templateScheduleForDate(date) {
   const weekday = parseDate(date).getDay();
-  const template = weeklyScheduleForDay(weekday);
-  const day = state.days?.[date];
-  if (day) {
+  const base = weeklyScheduleForDay(weekday);
+  const up = normalizeUserProfile(state?.settings?.userProfile);
+  const role = up.craftRole;
+
+  if (usesRotatingSdo(up)) {
+    const sdo = calcRotatingSdoInfo(date, up.sdoAnchorDate);
+    const workTmpl = defaultWorkdayShiftHoursTemplate(weekday);
     return {
       weekday,
-      isNonScheduled: day.status === 'off',
+      isNonScheduled: sdo.isSdo,
+      isRotatingSdo: sdo.isRotatingSdo,
+      isLongWeekend: sdo.isLongWeekend,
+      start: workTmpl.start,
+      end: workTmpl.end,
+      lunchMinutes: workTmpl.lunchMinutes
+    };
+  }
+
+  if (isFlexibleCarrierRole(role)) {
+    const workTmpl = defaultWorkdayShiftHoursTemplate(weekday);
+    const isBreak = role === 'carrier_cca' && up?.ccaStartDate && isCcaBreakInServiceDate(date, up.ccaStartDate);
+    return {
+      weekday,
+      isNonScheduled: Boolean(isBreak),
+      isBreakInService: Boolean(isBreak),
+      start: workTmpl.start,
+      end: workTmpl.end,
+      lunchMinutes: workTmpl.lunchMinutes
+    };
+  }
+
+  return { ...base, weekday };
+}
+
+function syncWeeklyDerivedDays() {
+  if (!state?.days) return;
+  for (const [iso, day] of Object.entries(state.days)) {
+    if (!day || day.scheduleSource !== 'weekly') continue;
+    const hasPunches = Boolean(day.beginTour || day.outLunch || day.inLunch || day.endTour);
+    const tmpl = templateScheduleForDate(iso);
+    day.status = tmpl.isNonScheduled ? 'off' : 'work';
+    if (!hasPunches) {
+      day.schedStart = tmpl.start;
+      day.schedEnd = tmpl.end;
+      day.lunchMinutes = tmpl.lunchMinutes;
+    }
+  }
+}
+
+function effectiveScheduleForDate(date) {
+  const weekday = parseDate(date).getDay();
+  const template = templateScheduleForDate(date);
+  const day = state.days?.[date];
+  if (day) {
+    const isManual = day.scheduleSource && day.scheduleSource !== 'weekly';
+    return {
+      ...template,
+      weekday,
+      isNonScheduled: isManual ? (day.status === 'off') : template.isNonScheduled,
       start: parseClockText(day.schedStart) || template.start,
       end: parseClockText(day.schedEnd) || template.end,
       lunchMinutes: Number(day.lunchMinutes ?? template.lunchMinutes),
@@ -771,9 +1260,19 @@ function mergeDefaults() {
   state.settings.holidayPolicy.defaultHolidayHours = Math.max(0, Math.min(24, Number(state.settings.holidayPolicy.defaultHolidayHours ?? 8)));
   state.settings.holidayPolicy.scheduleAwareDesignated = state.settings.holidayPolicy.scheduleAwareDesignated !== false;
   state.settings.holidayPolicy.defaultExchangeCode = String(state.settings.holidayPolicy.defaultExchangeCode || '28').trim() || '28';
+  if (!['large', 'medium', 'small'].includes(state.settings.holidayPolicy.noncareerOfficeSize)) {
+    state.settings.holidayPolicy.noncareerOfficeSize = 'medium';
+  }
   state.settings.profile = migrateLegacyLevelStep({ ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) });
+  state.settings.userProfile = normalizeUserProfile(prior.userProfile);
 
-  const defaultModeFromProfile = state.settings.profile.careerStatus === 'Noncareer' ? 'noncareer' : 'career-ft';
+  const roleForLeave = state.settings.userProfile.craftRole;
+  const defaultModeFromProfile =
+    (roleForLeave === 'carrier_cca' || state.settings.profile.careerStatus === 'Noncareer')
+      ? 'noncareer'
+      : roleForLeave === 'carrier_ptf'
+        ? 'career-pt'
+        : 'career-ft';
   const inferredCat = Number(state.settings.alRate) === 4 ? '4' : Number(state.settings.alRate) === 8 ? '8' : Number(state.settings.alRate) === 6 ? '6' : 'custom';
   state.settings.leavePolicy = {
     ...LEAVE_POLICY_DEFAULTS,
@@ -817,6 +1316,7 @@ function mergeDefaults() {
   state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';
   state.settings.ps3971 = { payLocation: '', daCode: '', contact: '', doNotCall: false, ...(state.settings.ps3971 || {}) };
   state.settings.ps1260 = { payLocation: '', route: '', operationNo: '', ...(state.settings.ps1260 || {}) };
+  state.settings.backupIncludeAudio = state.settings.backupIncludeAudio !== false;
 
   state.timers = {
     lunch: { ...TIMER_DEFAULTS.lunch, ...(state.timers?.lunch || {}) }
@@ -829,7 +1329,60 @@ function mergeDefaults() {
   if (!Array.isArray(state.holidays)) state.holidays = [];
   if (!Array.isArray(state.comparisons)) state.comparisons = [];
   if (!Array.isArray(state.leaveSyncHistory)) state.leaveSyncHistory = [];
+  if (!Array.isArray(state.carrierLogs)) state.carrierLogs = [];
+  if (!Array.isArray(state.scheduleProofs)) state.scheduleProofs = [];
+  if (!state.routeOverrides || typeof state.routeOverrides !== 'object' || Array.isArray(state.routeOverrides)) {
+    state.routeOverrides = {};
+  }
 
+  state.carrierLogs = state.carrierLogs
+    .filter(item => item && typeof item === 'object' && item.date && item.type)
+    .map(item => ({
+      id: item.id || uid(),
+      date: String(item.date),
+      time: item.time || '',
+      type: ['form_3996', 'bump_pivot', 'form_1571'].includes(item.type) ? item.type : 'form_3996',
+      routeId: String(item.routeId ?? '').trim(),
+      requestedMinutes: item.requestedMinutes != null && item.requestedMinutes !== '' ? Number(item.requestedMinutes) : null,
+      durationMinutes: item.durationMinutes != null && item.durationMinutes !== '' ? Number(item.durationMinutes) : null,
+      overtimeMode: item.overtimeMode || '',
+      mailType: String(item.mailType ?? '').trim(),
+      mailQuantity: String(item.mailQuantity ?? '').trim(),
+      instructionStatus: String(item.instructionStatus ?? '').trim(),
+      status: String(item.status ?? '').trim(),
+      reason: String(item.reason ?? '').trim(),
+      notes: String(item.notes ?? '').trim(),
+      photoDataUrl: String(item.photoDataUrl ?? ''),
+      photoName: String(item.photoName ?? '').trim(),
+      createdAt: item.createdAt || new Date().toISOString()
+    }));
+
+  state.scheduleProofs = state.scheduleProofs
+    .filter(item => item && typeof item === 'object' && item.date)
+    .map(item => ({
+      id: item.id || uid(),
+      date: String(item.date),
+      note: String(item.note ?? '').trim(),
+      imageUriOrBlob: item.imageUriOrBlob || '',
+      imageName: String(item.imageName ?? '').trim(),
+      createdAt: item.createdAt || new Date().toISOString()
+    }));
+
+  state.entries = state.entries.map(e => ({
+    ...e,
+    images: Array.isArray(e.images) ? e.images : [],
+    audioMemos: Array.isArray(e.audioMemos)
+      ? e.audioMemos
+          .filter(m => m && typeof m === 'object' && m.dataUrl)
+          .map(m => ({
+            id: m.id || uid(),
+            mime: String(m.mime || 'audio/webm'),
+            durationSec: Math.max(0, Math.round(Number(m.durationSec || 0))),
+            dataUrl: String(m.dataUrl),
+            createdAt: m.createdAt || new Date().toISOString()
+          }))
+      : []
+  }));
   state.leaves = state.leaves.map(migrateLegacyLeave);
   state.fmlaCases = state.fmlaCases.map(c => ({ ...c, details: c.details || '' }));
   for (const h of state.holidays) {
@@ -852,12 +1405,13 @@ function mergeDefaults() {
     day.lunchMinutes = Math.max(0, Number(day.lunchMinutes ?? template.lunchMinutes));
     for (const k of ['beginTour', 'outLunch', 'inLunch', 'endTour']) day[k] = parseClockText(day[k]) || '';
     day.premiumOverride = Boolean(day.premiumOverride);
+    day.noLunch093 = Boolean(day.noLunch093);
     day.scheduleSource = day.scheduleSource || 'legacy-snapshot';
   }
 
   const hasExisting = Object.keys(state.days).length || state.entries.length || state.leaves.length || state.fmlaCases.length || state.holidays.length;
   if (prior.setupComplete == null && hasExisting) state.settings.setupComplete = true;
-  state.settings.schemaVersion = 8;
+  state.settings.schemaVersion = 9;
 }
 
 function getDay(date) {
@@ -871,17 +1425,31 @@ function getDay(date) {
       status: s.isNonScheduled ? 'off' : 'work',
       scheduleSource: 'weekly',
       beginTour: '', outLunch: '', inLunch: '', endTour: '',
-      regularOt: 0, penaltyOt: 0, nightHours: 0, premiumOverride: false
+      regularOt: 0, penaltyOt: 0, nightHours: 0, premiumOverride: false, noLunch093: false
     };
   }
   return state.days[date];
+}
+
+/**
+ * ELM Exhibit 434.141c: NPMHU Mail Handlers (Rate Schedule M) are ineligible for 2.0x Penalty Overtime.
+ * All Mail Handler overtime pays 1.5x straight-time rate.
+ */
+function isPenaltyOtEligible(profile = state?.settings?.profile) {
+  const p = profile || {};
+  const u = String(p.union || '').trim();
+  const c = String(p.craft || '').trim();
+  if (/npmhu/i.test(u) || /mail\s*handler/i.test(c)) return false;
+  return true;
 }
 
 /* Daily Premium & Variance Calculation */
 function calcDay(day) {
   const b = minutesOf(day.beginTour), o = minutesOf(day.outLunch), i = minutesOf(day.inLunch), e = minutesOf(day.endTour);
   const ss = minutesOf(day.schedStart), se = minutesOf(day.schedEnd);
-  let worked = null, lunch = null, segments = [];
+  let worked = null, lunch = null, segments = [], autoLunchDeducted = false;
+  const noLunch093 = Boolean(day.noLunch093);
+
   if (b != null && e != null) {
     const bA = b;
     let eA;
@@ -897,7 +1465,22 @@ function calcDay(day) {
     if (worked == null) {
       eA = canonicalAfter(e, bA);
       segments = [[bA, eA]];
-      worked = eA - bA;
+      const rawSpan = eA - bA;
+      // ELM 432.33 / TACS: City Carriers without OL/IL rings working > 6.00h receive automatic 30m lunch deduction
+      // unless management enters Code 093 (No-Lunch).
+      const autoLunchEnabled = isCarrierRole() && (state?.settings?.userProfile?.autoLunchCarrier !== false);
+      if (autoLunchEnabled && !noLunch093 && rawSpan > 360) {
+        const deductMin = Math.max(0, Number(day.lunchMinutes ?? state?.settings?.lunchMinutes ?? 30));
+        if (deductMin > 0) {
+          lunch = deductMin;
+          worked = Math.max(0, rawSpan - deductMin);
+          autoLunchDeducted = true;
+        } else {
+          worked = rawSpan;
+        }
+      } else {
+        worked = rawSpan;
+      }
     }
   }
   const startVariance = signedDelta(b, ss);
@@ -908,6 +1491,7 @@ function calcDay(day) {
   const hCtx = day?.date ? holidayContextForDate(day.date) : null;
   const isActiveHoliday = Boolean(hCtx?.isActive);
   const isOff = day.status === 'off' && !isActiveHoliday;
+  const potEligible = isPenaltyOtEligible();
   let straight = null, autoOt = null, autoPenalty = null, autoNight = null, holidayWork = null;
 
   if (workedHours != null) {
@@ -927,7 +1511,7 @@ function calcDay(day) {
       autoOt = Math.min(Math.max(0, workedHours - 8), 2);
       autoPenalty = Math.max(0, workedHours - 10);
     }
-    if (excluded && autoPenalty > 0) {
+    if ((excluded || !potEligible) && autoPenalty > 0) {
       autoOt += autoPenalty;
       autoPenalty = 0;
     }
@@ -938,9 +1522,9 @@ function calcDay(day) {
   const nightHours = day.premiumOverride ? Number(day.nightHours || 0) : autoNight;
 
   return {
-    worked, lunch, startVariance, early, late,
+    worked, lunch, autoLunchDeducted, noLunch093, startVariance, early, late,
     straight, holidayWork, isActiveHoliday, regularOt, penaltyOt, nightHours,
-    autoOt, autoPenalty, autoNight, segments,
+    autoOt, autoPenalty, autoNight, npmhuNoPot: !potEligible, segments,
     endDelta: (e != null && se != null) ? e - se : null
   };
 }
@@ -1011,9 +1595,14 @@ function calcPostalWeekSummary(date) {
   let holidayAlExchangeHours = 0;
   let paidCreditLeaveFor40 = 0;
   let recordedDays = 0;
+  let nsDaysWorked = 0;
+  let secondNsDayPotBonus = 0;
+  let over12DailyHours = 0;
 
   const exStart = state.settings.penaltyExclusionStart || '';
   const exEnd = state.settings.penaltyExclusionEnd || '';
+  const potEligible = isPenaltyOtEligible();
+  const excludedWeek = Boolean(exStart && exEnd && pp.weekStart <= exEnd && pp.weekEnd >= exStart);
 
   for (let i = 0; i < 7; i++) {
     const iso = isoDate(addDays(parseDate(pp.weekStart), i));
@@ -1025,11 +1614,27 @@ function calcPostalWeekSummary(date) {
       if (c.worked != null) {
         hasWorked = true;
         recordedDays++;
-        workedHours += c.worked / 60;
+        const dayHrs = c.worked / 60;
+        workedHours += dayHrs;
+        if (dayHrs > 12) over12DailyHours += (dayHrs - 12);
         dayWorkedStraight = Number(c.straight || 0);
         dailyStraightSum += dayWorkedStraight;
-        dailyOtSum += Number(c.regularOt || 0);
-        dailyPotSum += Number(c.penaltyOt || 0);
+
+        let dOt = Number(c.regularOt || 0);
+        let dPot = Number(c.penaltyOt || 0);
+        // NALC Art. 8.4.E / APWU Art. 8.4.D: working a 2nd Non-Scheduled day in the same service week
+        // elevates ALL hours on that 2nd NS day to 2.0x Penalty OT (outside December exclusion & when POT-eligible)
+        const isOffDayWorked = day.status === 'off' && !c.isActiveHoliday && dayHrs > 0;
+        if (isOffDayWorked) {
+          nsDaysWorked++;
+          if (nsDaysWorked >= 2 && !excludedWeek && potEligible && !day.premiumOverride && dOt > 0) {
+            dPot += dOt;
+            secondNsDayPotBonus += dOt;
+            dOt = 0;
+          }
+        }
+        dailyOtSum += dOt;
+        dailyPotSum += dPot;
       }
     }
 
@@ -1062,14 +1667,16 @@ function calcPostalWeekSummary(date) {
     paidCreditLeaveFor40 += Math.min(straightRoom, dayPaidLeave + dayUnworkedHolLeave);
   }
 
-  // Weekly 40h / 56h thresholds:
-  // Postal OT crosses 40.00 paid hours (ELM 434.131); Penalty OT crosses 56.00 physical worked hours
-  const excludedWeek = Boolean(exStart && exEnd && pp.weekStart <= exEnd && pp.weekEnd >= exStart);
+  // Weekly 40h / 56h / 60h thresholds:
+  // Postal OT crosses 40.00 paid hours (ELM 434.131); Penalty OT crosses 56.00 physical worked hours (if eligible & not Dec excluded)
   const paidWeekHours = workedHours + paidCreditLeaveFor40;
   const weeklyOver40 = Math.min(workedHours, Math.max(0, paidWeekHours - 40));
-  const weeklyOver56 = excludedWeek ? 0 : Math.max(0, workedHours - 56);
+  const weeklyOver56 = (excludedWeek || !potEligible) ? 0 : Math.max(0, workedHours - 56);
+  const over60WeeklyHours = Math.max(0, workedHours - 60);
+  // NALC Art. 8.4.G: Hours worked beyond 12/day or 60/week trigger 2.5x pay (remains active EVEN during December!)
+  const over12Or60Hours = Math.max(over12DailyHours, over60WeeklyHours);
 
-  const effectivePot = Math.max(dailyPotSum, weeklyOver56);
+  const effectivePot = potEligible ? Math.max(dailyPotSum, weeklyOver56) : 0;
   const totalPremium = Math.max(dailyOtSum + dailyPotSum, weeklyOver40);
   const effectiveOt = Math.max(0, totalPremium - effectivePot);
   const effectiveStraight = Math.max(0, workedHours - effectiveOt - effectivePot);
@@ -1089,6 +1696,13 @@ function calcPostalWeekSummary(date) {
     paidWeekHours,
     totalPaidStraightCredit,
     recordedDays,
+    nsDaysWorked,
+    secondNsDayPotBonus,
+    over12DailyHours,
+    over60WeeklyHours,
+    over12Or60Hours,
+    remainingTo60: Math.max(0, 60 - workedHours),
+    npmhuNoPot: !potEligible,
     effectiveStraight,
     effectiveOt,
     effectivePot,
@@ -1096,7 +1710,7 @@ function calcPostalWeekSummary(date) {
     remainingTo56: Math.max(0, 56 - workedHours),
     over40: weeklyOver40 > 0.001 || (dailyOtSum + dailyPotSum) > 0.001,
     over40WeeklyPaid: paidWeekHours > 40.001,
-    over56: workedHours > 56.001 && !excludedWeek,
+    over56: workedHours > 56.001 && !excludedWeek && potEligible,
     excludedWeek
   };
 }
@@ -1376,9 +1990,23 @@ function calcTimedLeaveHours(date, fromClock, thruClock, { mode = 'auto', lunchM
 /**
  * Formats the employee's regular scheduled N/S days (e.g. "Sat/Sun" or "Sun/Wed") for PS Form 3971.
  */
-function regularNsDaysLabel() {
-  const order = [6, 0, 1, 2, 3, 4, 5];
+function regularNsDaysLabel(refDate = todayIso()) {
+  const up = normalizeUserProfile(state?.settings?.userProfile);
+  const role = up.craftRole;
   const abbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  if (effectiveSdoMode(up) === 'rotating') {
+    if (up.sdoAnchorDate) {
+      const sdo = calcRotatingSdoInfo(refDate, up.sdoAnchorDate);
+      if (sdo.valid && sdo.sdoWeekday != null) {
+        return `Sun/${abbr[sdo.sdoWeekday]} (Rot)`;
+      }
+    }
+    return 'Sun/Rot';
+  }
+  if (isFlexibleCarrierRole(role)) {
+    return role === 'carrier_cca' ? 'Var (CCA)' : 'Var (PTF)';
+  }
+  const order = [6, 0, 1, 2, 3, 4, 5];
   const ns = order.filter(i => weeklyScheduleForDay(i).isNonScheduled).map(i => abbr[i]);
   return ns.length ? ns.join('/') : 'None';
 }
@@ -2049,22 +2677,24 @@ function designatedDateForHoliday(actualIso) {
   if (state?.settings?.holidayPolicy?.scheduleAwareDesignated === false) {
     return isoDate(observedForMonFri(d));
   }
+  const isOffOn = iso => templateScheduleForDate(iso).isNonScheduled;
   let hasWorkday = false;
-  for (let i = 0; i < 7; i++) {
-    if (!weeklyScheduleForDay(i).isNonScheduled) { hasWorkday = true; break; }
+  for (let offset = -3; offset <= 3; offset++) {
+    if (!isOffOn(addDaysIso(actualIso, offset))) { hasWorkday = true; break; }
   }
   if (!hasWorkday) return isoDate(observedForMonFri(d));
 
   const dow = d.getDay();
-  if (!weeklyScheduleForDay(dow).isNonScheduled) return actualIso;
+  if (!isOffOn(actualIso)) return actualIso;
 
-  if (dow === 0 && !weeklyScheduleForDay(1).isNonScheduled) {
-    return addDaysIso(actualIso, 1);
+  const nextMon = addDaysIso(actualIso, 1);
+  if (dow === 0 && !isOffOn(nextMon)) {
+    return nextMon;
   }
   for (let back = 1; back <= 6; back++) {
-    const cand = addDays(d, -back);
-    if (!weeklyScheduleForDay(cand.getDay()).isNonScheduled) {
-      return isoDate(cand);
+    const candIso = addDaysIso(actualIso, -back);
+    if (!isOffOn(candIso)) {
+      return candIso;
     }
   }
   return isoDate(observedForMonFri(d));
@@ -2164,10 +2794,21 @@ function defaultPaidHolidayHoursForDate(date, holiday = null) {
   }
   const policy = state.settings?.holidayPolicy || HOLIDAY_POLICY_DEFAULTS;
   const mode = policy.holidayLeaveMode || 'auto';
-  const career = state.settings?.profile?.careerStatus || 'Career';
-  const eligible = mode === 'always' ? true : mode === 'off' ? false : career !== 'Noncareer';
-  if (!eligible) return 0;
-  return Math.max(0, Number(policy.defaultHolidayHours ?? 8));
+  if (mode === 'off') return 0;
+  if (mode === 'always') return Math.max(0, Number(policy.defaultHolidayHours ?? 8));
+
+  const isNoncareer =
+    state.settings?.profile?.careerStatus === 'Noncareer' ||
+    getCraftRole() === 'carrier_cca';
+  if (!isNoncareer) {
+    return Math.max(0, Number(policy.defaultHolidayHours ?? 8));
+  }
+
+  // NALC CCA MOU / APWU PSE MOU: 6 paid holidays per year at 8h (200-workyear), 6h (standard), or 4h (POStPlan)
+  const hName = holiday?.name || holidayContextForDate(date)?.holiday?.name || '';
+  if (!NONCAREER_6_PAID_HOLIDAYS.has(hName)) return 0;
+  const sz = policy.noncareerOfficeSize || 'medium';
+  return sz === 'large' ? 8 : sz === 'small' ? 4 : 6;
 }
 
 /**
@@ -2349,10 +2990,12 @@ let _retWorkdaysCache = { key: '', count: 0 };
 
 function countScheduledWorkdaysBetween(startIso, endIso, includeStartDay = false) {
   if (!startIso || !endIso || endIso < startIso) return 0;
+  const up = state?.settings?.userProfile;
+  const roleSig = `${getCraftRole(up)}:${up?.sdoAnchorDate || ''}:${up?.ccaStartDate || ''}`;
   const schedSig = [0, 1, 2, 3, 4, 5, 6].map(i => weeklyScheduleForDay(i).isNonScheduled ? '0' : '1').join('');
   const holMode = state?.settings?.holidayPolicy?.scheduleAwareDesignated === false ? 'std' : 'des';
   const customHolSig = (state?.holidays || []).map(h => `${h.actual}:${h.observed}`).join('|');
-  const cacheKey = `${startIso}|${endIso}|${includeStartDay ? 1 : 0}|${schedSig}|${holMode}|${customHolSig}`;
+  const cacheKey = `${startIso}|${endIso}|${includeStartDay ? 1 : 0}|${roleSig}|${schedSig}|${holMode}|${customHolSig}`;
   if (_retWorkdaysCache.key === cacheKey) return _retWorkdaysCache.count;
 
   const startYr = parseDate(startIso).getFullYear();
@@ -2379,8 +3022,7 @@ function countScheduledWorkdaysBetween(startIso, endIso, includeStartDay = false
   const endDt = parseDate(endIso);
   while (cursor <= endDt) {
     const iso = isoDate(cursor);
-    const dow = cursor.getDay();
-    if (!weeklyScheduleForDay(dow).isNonScheduled && !activeHolidays.has(iso)) {
+    if (!templateScheduleForDate(iso).isNonScheduled && !activeHolidays.has(iso)) {
       count++;
     }
     cursor = addDays(cursor, 1);
@@ -2472,6 +3114,14 @@ function scheduleSummaryText() {
 }
 
 /* Pure Web File Download & Native Share Helpers (Works on Android WebAPK, iOS PWA, Desktop) */
+function prepareBackupPayload(rawState = state, { includeAudio = true } = {}) {
+  if (includeAudio) return rawState;
+  const clone = structuredClone(rawState);
+  if (Array.isArray(clone.entries)) {
+    clone.entries = clone.entries.map(e => ({ ...e, audioMemos: [] }));
+  }
+  return clone;
+}
 async function downloadBytes(name, bytes, mime = 'application/octet-stream') {
   const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: mime });
   try {

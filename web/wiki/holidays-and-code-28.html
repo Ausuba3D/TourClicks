@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>USPS Holidays, Designated Holidays (ELM 434.411) &amp; Code 28 AL Exchange — TourClicks Wiki</title>
+  <meta name="description" content="How TourClicks handles USPS schedule-aware Designated Holidays (ELM 434.411), Paid Holiday Leave (Code 58), Holiday Work (Code 57), Code 28/106 AL Exchange, and CCA/PSE 6 paid holidays." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/holidays-and-code-28.html" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./"><img src="../icons/tourclicks-icon.png" alt="TourClicks" /><span>TourClicks Wiki</span></a>
+      <div class="wiki-actions"><a class="wiki-btn primary" href="../">Open TourClicks App →</a></div>
+    </div>
+  </header>
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a class="active" href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+    <article class="wiki-article">
+      <h1>USPS Holidays, Designated Holidays &amp; Code 28 AL Exchange</h1>
+      <p class="wiki-lead">TourClicks automatically shifts Designated Holidays based on your actual N/S days — whether fixed or 6-week rotating — following <code>ELM 434.411</code>.</p>
+
+      <h2>Schedule-Aware Designated Holiday Shifting (`ELM 434.411`)</h2>
+      <ul>
+        <li><b>Holiday falls on a scheduled workday:</b> Observed on the actual holiday date (badged <code>H</code>).</li>
+        <li><b>Holiday falls on Sunday (when Sunday is N/S):</b> Observed on Monday if Monday is a workday; otherwise shifts to the preceding workday (e.g., Saturday if Sun/Mon are N/S).</li>
+        <li><b>Holiday falls on any other N/S day:</b> Shifts to the first preceding scheduled workday (badged <code>DH</code>; actual N/S date shows <code>NS·H</code>).</li>
+      </ul>
+
+      <h2>Holiday Compensation Codes (`58`, `57`, `28 / 106`)</h2>
+      <table>
+        <tr><th>Scenario</th><th>Timecard Code</th><th>How TourClicks Tracks It</th></tr>
+        <tr><td>Off on Holiday / Designated Holiday</td><td><b>Code 58</b> (Holiday Leave)</td><td>Auto-credits <code>8.00h</code> paid straight time toward your 40h week (<code>ELM 434.131</code>) without deducting AL/SL.</td></tr>
+        <tr><td>Worked Holiday (Standard Pay)</td><td><b>Code 57 + Code 58</b></td><td>First <code>8.00h</code> worked pays straight Holiday Work (<code>57</code>) + <code>8.00h</code> Holiday Leave Pay (<code>58</code>).</td></tr>
+        <tr><td>Worked Holiday (AL Exchange)</td><td><b>Code 57 + Code 28 / 106</b></td><td>1-tap switch on Today credits <b>+8.00h directly to Annual Leave</b> and opens a pre-filled <b>PS Form 3971 (Code 28)</b>.</td></tr>
+      </table>
+
+      <h2>CCA &amp; PSE 6 Paid Holidays (`4h / 6h / 8h` by Office Size)</h2>
+      <p>Noncareer CCAs and PSEs receive <b>6 paid holidays</b> per year (<b>New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving Day, Christmas Day</b>):</p>
+      <ul>
+        <li><b>Large / 200-Workyear Office:</b> <code>8.00 hours</code></li>
+        <li><b>Standard Office:</b> <code>6.00 hours</code></li>
+        <li><b>POStPlan Small Office:</b> <code>4.00 hours</code></li>
+      </ul>
+      <p>Configure your office size under <b>Settings → Holiday &amp; designated holiday rules</b>.</p>
+
+      <div class="wiki-footer"><a href="city-carriers-t6-cca-ptf.html">← City Carriers, T-6, CCA &amp; PTF</a> · <a href="leave-rollover-epayroll-wwl.html">Next: Leave Rollover, ePayroll &amp; WWL →</a></div>
+    </article>
+  </div>
+</body>
+</html>

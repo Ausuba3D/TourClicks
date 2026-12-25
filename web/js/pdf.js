@@ -936,6 +936,38 @@ function generateReportPdfBytes({ from, to, privacyMode }) {
     }
   }
 
+  const pdfCarrierLogs = (state.carrierLogs || []).filter(l => l.date >= from && l.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const pdfProofs = (state.scheduleProofs || []).filter(p => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  if (pdfCarrierLogs.length || pdfProofs.length) {
+    drawSectionHeading(`CARRIER QUICK-LOGS & SCHEDULE PROOFS (${pdfCarrierLogs.length + pdfProofs.length})`);
+    for (const item of pdfCarrierLogs) {
+      const kindLbl = item.type === 'form_3996' ? 'PS Form 3996' : item.type === 'bump_pivot' ? 'Bump/Pivot' : 'PS Form 1571';
+      const routeTxt = item.routeId ? ` Rte ${item.routeId}` : '';
+      const qtyTxt = item.type === 'form_1571'
+        ? [item.mailQuantity, item.mailType].filter(Boolean).join(' ')
+        : `${Number(item.durationMinutes || item.requestedMinutes || 0)}m`;
+      const detailTxt = [item.status, item.reason, item.notes, item.photoDataUrl ? '[Photo attached]' : ''].filter(Boolean).join(' | ');
+      const wrapped = wrapTextLines(`[${item.date}] ${kindLbl}${routeTxt}: ${qtyTxt}${detailTxt ? ' — ' + detailTxt : ''}`, 106, 3);
+      ensureSpace(wrapped.length * 12 + 4);
+      currentOps.push('0.12 0.16 0.24 rg');
+      for (const wl of wrapped) {
+        currentOps.push(`BT /F1 8.4 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (${pdfSafeText(wl)}) Tj ET`);
+        y -= 11.5;
+      }
+      y -= 3;
+    }
+    for (const p of pdfProofs) {
+      const wrapped = wrapTextLines(`[${p.date}] Posted Schedule Proof: ${p.note || '(photo proof recorded)'}${p.imageUriOrBlob ? ' [Photo attached]' : ''}`, 106, 2);
+      ensureSpace(wrapped.length * 12 + 4);
+      currentOps.push('0.12 0.16 0.24 rg');
+      for (const wl of wrapped) {
+        currentOps.push(`BT /F1 8.4 Tf 1 0 0 1 ${MARGIN + 4} ${y} Tm (${pdfSafeText(wl)}) Tj ET`);
+        y -= 11.5;
+      }
+      y -= 3;
+    }
+  }
+
   const pdf = new BinaryPdfAssembler();
   const catalogId = pdf.addObject('');
   const pagesId = pdf.addObject('');

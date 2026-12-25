@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LiteBlue OCR, Timeline Voice Memos, Steward Reports &amp; Backups — TourClicks Wiki</title>
+  <meta name="description" content="Compare LiteBlue Virtual Timecard screenshots offline with on-device OCR, record personal post-event voice memos in Timeline, export Union/Steward PDF packets, and back up TourClicks JSON data." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/ocr-voice-memos-and-steward-reports.html" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./"><img src="../icons/tourclicks-icon.png" alt="TourClicks" /><span>TourClicks Wiki</span></a>
+      <div class="wiki-actions"><a class="wiki-btn primary" href="../">Open TourClicks App →</a></div>
+    </div>
+  </header>
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a class="active" href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+    <article class="wiki-article">
+      <h1>LiteBlue OCR, Timeline Voice Memos, Steward Reports &amp; Backups</h1>
+      <p class="wiki-lead">Build verifiable, timestamped documentation and catch TACS payroll discrepancies completely offline on your own device.</p>
+
+      <h2>On-Device LiteBlue Virtual Timecard &amp; ePayroll OCR</h2>
+      <ul>
+        <li>Open <b>Reports → LiteBlue OCR</b>, upload a screenshot of your Virtual Timecard or ePayroll stub, crop if needed, and tap <b>Run on-device OCR</b>.</li>
+        <li>OCR runs locally in WebAssembly (<code>Tesseract.js</code>) — screenshots are never uploaded.</li>
+        <li>Phone-vs-timeclock differences of <b>90 seconds or less</b> are classified as a <b>Small clock variance</b> so real pay discrepancies stand out clearly.</li>
+        <li>When an ePayroll leave balance is detected, tap <b>Send balances to Leave Sync</b> to reconcile immediately.</li>
+      </ul>
+
+      <h2>Timeline Photos &amp; Personal Voice Memos</h2>
+      <p>Use the <b>Timeline</b> tab to log timestamped instructions, equipment issues, safety observations, stationary-event explanations, compressed photos, and <b>offline personal voice memos</b> (up to 3:00 per memo, compressed at ~24 kbps, plus optional browser <b>Dictate to text</b>).</p>
+      <div class="wiki-callout warn">
+        <b>Workplace Privacy Reminder:</b> Voice memos are strictly for personal post-event notes to yourself — do not secretly record supervisors, coworkers, or postal customers on USPS property.
+      </div>
+
+      <h2>Privacy-Aware Steward PDF &amp; CSV Reports</h2>
+      <p>Export multi-page styled PDFs or CSV spreadsheets under <b>Reports</b> in three privacy modes: <b>Private</b> (full EIN), <b>Union / Steward</b> (masked EIN), or <b>Shareable</b> (EIN omitted). Reports automatically include Postal Week rollups, Holiday compensation, Leave, Timeline notes, and Carrier Quick-Logs (<code>3996 / Pivot / 1571 / Schedule Proofs</code>).</p>
+
+      <h2>Local Storage &amp; JSON Backups</h2>
+      <p>All records live in local browser <code>IndexedDB</code> (<code>janus-timebook-db</code>). Export a JSON backup regularly under <b>Settings → Data, backup &amp; migration</b> (use the checkbox if you want lightweight backups without voice memos).</p>
+
+      <div class="wiki-footer"><a href="ps-form-1260-and-3971.html">← PS Form 1260 &amp; 3971 PDFs</a> · <a href="./">Back to Wiki Home</a></div>
+    </article>
+  </div>
+</body>
+</html>

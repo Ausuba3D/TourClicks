@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>USPS Leave Rollover (ELM 512.12), ePayroll Sync, FMLA &amp; Wounded Warrior Leave — TourClicks Wiki</title>
+  <meta name="description" content="How TourClicks automatically rolls over Annual Leave, Sick Leave, and Wounded Warrior Leave (MI EL-510) across USPS Leave Years, checks ePayroll stubs for TACS errors, and tracks FMLA renewals." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/leave-rollover-epayroll-wwl.html" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./"><img src="../icons/tourclicks-icon.png" alt="TourClicks" /><span>TourClicks Wiki</span></a>
+      <div class="wiki-actions"><a class="wiki-btn primary" href="../">Open TourClicks App →</a></div>
+    </div>
+  </header>
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a class="active" href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+    <article class="wiki-article">
+      <h1>Leave Rollover, ePayroll Discrepancy Detective, FMLA &amp; Wounded Warrior Leave</h1>
+      <p class="wiki-lead">TourClicks uses the deterministic <b>USPS Leave Year calendar (<code>ELM 512.12</code>)</b> so balances roll over automatically every January without manual resets.</p>
+
+      <h2>Automatic Multi-Year Leave Rollover</h2>
+      <ul>
+        <li><b>Full-Time Career:</b> Supports <code>4h</code> (&lt;3 yrs = 104h/yr), <code>6h</code> (3–15 yrs = 160h/yr incl. 4h PP26 bonus), and <code>8h</code> (15+ yrs = 208h/yr) AL tiers, <code>4h/PP</code> SL with unlimited carryover, and configurable AL carryover caps (<code>520h</code> Bargaining MOU, <code>440h</code> Standard ELM, <code>640h</code> EAS).</li>
+        <li><b>80-Hour LWOP Accrual Reduction (<code>ELM 514.24</code>):</b> Deducts 1 pay period of AL &amp; SL accrual for every 80 cumulative LWOP hours while exempting Military LWOP (<code>Code 44</code>) and OWCP/IOD LWOP (<code>Code 49</code>).</li>
+        <li><b>Noncareer (CCA / PSE / MHA):</b> Accrues <code>1h AL per 20h worked</code> (up to <code>4h/PP</code>), handles 360-day Break-in-Service AL payout, and optional <code>40h</code> reappointment advance.</li>
+      </ul>
+
+      <h2>Sync / Check with ePayroll &amp; Discrepancy Detective</h2>
+      <p>Forgot to log a leave day — or suspect management changed your leave type in TACS? Tap <b>Sync / Check with ePayroll</b> on the <b>Leave</b> tab:</p>
+      <ol>
+        <li>Enter your latest paystub's <b>Available AL</b> and <b>Current SL</b> (or send them straight from <b>LiteBlue OCR</b>).</li>
+        <li>Tap <b>Compare &amp; check for errors</b>. TourClicks scans for unlogged scheduled workdays, holiday double-charges, and LWOP reductions.</li>
+        <li>Choose <b>Sync &amp; Start Fresh</b> (sets a verified checkpoint without double-counting prior accruals) <b>OR</b> tap <b>Flag Timeline Dispute</b> to document a manager/TACS error without overwriting your balance.</li>
+      </ol>
+
+      <h2>Wounded Warrior Leave (`MI EL-510`) &amp; FMLA Cases</h2>
+      <div class="wiki-callout">
+        <b>Wounded Warrior Leave (Opt-In):</b> Enable under <b>Settings → Leave accrual, rollover &amp; Wounded Warrior rules</b> to track your <b>104.00h/Leave Year</b> allotment (<code>0h</code> carryover, resets each Leave Year, with PS Form 5980 certification reminders).
+      </div>
+      <p>Track FMLA case numbers, renewal warning windows (<code>30d</code> / <code>7d</code> alerts on Today), cumulative FMLA hours per case, and the <code>80h</code> annual Dependent Care Sick Leave cap.</p>
+
+      <div class="wiki-footer"><a href="holidays-and-code-28.html">← Holidays &amp; Code 28</a> · <a href="ps-form-1260-and-3971.html">Next: PS Form 1260 &amp; 3971 PDFs →</a></div>
+    </article>
+  </div>
+</body>
+</html>

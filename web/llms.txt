@@ -1,0 +1,33 @@
+# TourClicks — Free Offline USPS Timecard, Carrier SDO Calendar, Hundredths Calculator & Official Forms PWA
+
+> TourClicks is a 100% free, privacy-first, offline-capable Progressive Web App (PWA / Android WebAPK / iPhone Home Screen app) created by Ausuba3D for United States Postal Service (USPS) hourly craft employees. It runs entirely on-device using IndexedDB with zero accounts, zero cloud servers, and zero telemetry.
+
+- Live App: https://ausuba3d.github.io/TourClicks/
+- Official Wiki & Help Center: https://ausuba3d.github.io/TourClicks/wiki/
+- Source Code (GitHub): https://github.com/Ausuba3D/TourClicks
+- Creator: Ausuba3D (https://linktr.ee/ausuba3d)
+- Independence Notice: Independent personal recordkeeping software; not affiliated with, sponsored by, or endorsed by USPS or any labor union (NALC, APWU, NPMHU, NRLCA).
+
+## Who TourClicks Is Built For (Supported USPS Crafts & Roles)
+- **City Letter Carriers — Regular (NALC):** 6-week rotating SDO color-coded calendar (or fixed-SDO station mode), automatic ELM 432.33 30-minute lunch deduction past 6.00h with 1-tap TACS `093 No-Lunch` toggle, PS Form 3996 / Bump & Pivot / PS Form 1571 quick-logs with signed-copy photo attachments, and fillable PS Form 1260 & 3971 PDFs.
+- **T-6 Carrier Technicians (NALC):** 5-route swing string mapped automatically across the 6-week rotating SDO calendar (or fixed weekdays), daily route badges on Today & Calendar, 1-tap manual route override when pivoted/bumped, and auto-filled route IDs on PS Form 1260.
+- **CCAs & PTFs (City Carrier Assistants & Part-Time Flexibles):** Flexible scheduling without fixed SDO assumptions, live 12-hour daily work limit monitor (ELM 432.32, including 12h Stop-Clock ET), Posted Schedule Proof photo/timestamp logger, 360-day CCA appointment & 5-day Break-in-Service countdown (`BIS` calendar badges), and CCA 6 paid holidays (4h/6h/8h by office size).
+- **Maintenance, Clerks & T-7 Lead Clerks (APWU), MVS, and Mail Handlers (NPMHU):** Clean `Standard` mode with Tour 1 overnight Service-Day targeting (majority-hours rule), Sat–Fri 40h OT / 56h POT / 60h Art. 8.4.G (2.5×) tracker, optional 6-week rotating SDO mode for rotating Clerk/T-7 bids, automatic NPMHU Mail Handler Penalty OT exclusion (ELM Exhibit 434.141c — 1.5× OT only), and PSE 6 paid holidays.
+
+## Core Capabilities & Postal Rule Citations
+- **USPS Hundredths Time (Handbook F-21 §143):** Exact `0.01 hr = 36 seconds` / `0.10 hr = 6 minutes` math, 2-way converter, USPS 100s default punch grid (`BT`, `OL`, `IL`, `ET`), Personal Offset ET calculator, and Smart Lunch Countdown (`30m / 60m / Custom` + Target IL ring).
+- **Overtime, Penalty OT (V-Time) & Postal Week:** Saturday–Friday 40h paid week (`ELM 434.131`), 56h Penalty OT (`ELM 434.133`), 2nd Non-Scheduled Day = 100% Penalty OT (`NALC Art. 8.4.E` / `APWU Art. 8.4.D`), 12h/60h `2.5×` indicator (`NALC Art. 8.4.G`, active even during December exclusion), December Penalty OT exclusion window, and Night Differential (`18:00–06:00`, `ELM 434.2`).
+- **Holidays & Designated Holidays (`ELM 434.411`):** Schedule-aware Designated Holiday shifting (including 4-day carrier holiday weekends), Code 58 Paid Holiday Leave, Code 57 Holiday Work, 1-tap Code 28 / 106 Holiday-to-Annual-Leave Exchange, and CCA/PSE 6 paid holidays (`4h / 6h / 8h` by office size).
+- **Leave Rollover (`ELM 512.12`), ePayroll Sync & Wounded Warrior Leave (`MI EL-510`):** Deterministic multi-year USPS Leave Year rollover, `4/6/8h` AL tiers, `520h/440h/640h` carryover caps, `80h` LWOP accrual reduction (exempting Military `44` & OWCP `49`), opt-in 104h/yr Wounded Warrior Leave, FMLA renewal alerts, and ePayroll Checkpoint & Discrepancy Detective.
+- **Official Fillable Vector PDFs (100% Client-Side):** Official 2-page AcroForm **PS Form 1260 (March 1993)** with `MV` moves and midnight `MMDD` rollover; audited live-previewed **PS Form 3971** with partial-day lunch math and EIN masking; multi-page Union/Steward PDF & CSV Reports.
+- **On-Device LiteBlue OCR & Offline Timeline Voice Memos:** Private in-browser WebAssembly OCR (`Tesseract.js`) comparing Virtual Timecard / ePayroll screenshots (`≤ 90s` Small clock variance), plus timestamped Timeline notes, compressed photos, and offline personal voice memos (`24 kbps` Opus/MP4).
+
+## Wiki & Documentation Links
+- [Wiki Home & Quick Start](https://ausuba3d.github.io/TourClicks/wiki/)
+- [USPS Hundredths Time & Tour 1 Overnight Service Days](https://ausuba3d.github.io/TourClicks/wiki/hundredths-and-tours.html)
+- [Overtime, Penalty OT (V-Time), 2nd NS Day & 093 No-Lunch](https://ausuba3d.github.io/TourClicks/wiki/overtime-and-postal-week.html)
+- [City Carriers, T-6 Technicians, CCAs & PTFs](https://ausuba3d.github.io/TourClicks/wiki/city-carriers-t6-cca-ptf.html)
+- [Holidays, Designated Holidays & Code 28 AL Exchange](https://ausuba3d.github.io/TourClicks/wiki/holidays-and-code-28.html)
+- [Leave Rollover, ePayroll Sync, FMLA & Wounded Warrior Leave](https://ausuba3d.github.io/TourClicks/wiki/leave-rollover-epayroll-wwl.html)
+- [Fillable PS Form 1260 & PS Form 3971 PDFs](https://ausuba3d.github.io/TourClicks/wiki/ps-form-1260-and-3971.html)
+- [LiteBlue OCR, Timeline Voice Memos & Steward Reports](https://ausuba3d.github.io/TourClicks/wiki/ocr-voice-memos-and-steward-reports.html)

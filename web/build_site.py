@@ -15,7 +15,17 @@ REQUIRED = [
     'google494879c3fad4dd59.html',
     'robots.txt',
     'sitemap.xml',
+    'llms.txt',
     'manifest.webmanifest',
+    'wiki/wiki.css',
+    'wiki/index.html',
+    'wiki/hundredths-and-tours.html',
+    'wiki/overtime-and-postal-week.html',
+    'wiki/city-carriers-t6-cca-ptf.html',
+    'wiki/holidays-and-code-28.html',
+    'wiki/leave-rollover-epayroll-wwl.html',
+    'wiki/ps-form-1260-and-3971.html',
+    'wiki/ocr-voice-memos-and-steward-reports.html',
     'sw.js',
     'css/theme.css',
     'js/core.js',
@@ -49,14 +59,14 @@ for rel in REQUIRED:
     dst.write_bytes(data)
 
 sha256 = digest.hexdigest()
-cache_name = f'tourclicks-pwa-v2.2.0-{sha256[:10]}'
+cache_name = f'tourclicks-pwa-v2.3.0-{sha256[:10]}'
 sw_path = OUT / 'sw.js'
 sw_text = sw_path.read_text(encoding='utf-8')
 sw_text = re.sub(r"const CACHE_NAME = ['\"][^'\"]+['\"];", f"const CACHE_NAME = '{cache_name}';", sw_text, count=1)
 sw_path.write_text(sw_text, encoding='utf-8')
 
 build_info = {
-    'web_version': '2.2.0',
+    'web_version': '2.3.0',
     'architecture': 'pure-pwa-webapk',
     'cache_name': cache_name,
     'bundle_sha256': sha256,

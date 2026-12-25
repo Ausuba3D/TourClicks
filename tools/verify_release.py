@@ -63,4 +63,4 @@ raw_logo = BRAND_LOGO.read_bytes()
 if raw_logo[:8] != b'\x89PNG\r\n\x1a\n' or raw_logo[12:16] != b'IHDR':
     raise SystemExit('brand/tourclicks-logo.png is not a valid PNG')
 
-print('TourClicks 2.2.0 Pure PWA source verification passed.')
+print('TourClicks 2.3.0 Pure PWA source verification passed.')

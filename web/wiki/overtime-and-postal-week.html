@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>USPS Overtime, Penalty OT (V-Time), 2nd NS Day &amp; 093 No-Lunch — TourClicks Wiki</title>
+  <meta name="description" content="How TourClicks calculates Postal Week (Sat-Fri) 40-hour overtime, 56-hour Penalty OT, 2nd Non-Scheduled Day 2.0x POT, 60-hour Art. 8.4.G 2.5x, NPMHU exclusion, and ELM 432.33 auto-30m lunch / 093 No-Lunch." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/overtime-and-postal-week.html" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./"><img src="../icons/tourclicks-icon.png" alt="TourClicks" /><span>TourClicks Wiki</span></a>
+      <div class="wiki-actions"><a class="wiki-btn primary" href="../">Open TourClicks App →</a></div>
+    </div>
+  </header>
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a class="active" href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+    <article class="wiki-article">
+      <h1>Overtime, Penalty OT (V-Time), 60h Limits &amp; 093 No-Lunch</h1>
+      <p class="wiki-lead">USPS service weeks always run <b>Saturday through Friday</b>. TourClicks tracks daily and weekly thresholds automatically using ELM &amp; bargaining-unit rules.</p>
+
+      <h2>Overtime &amp; Penalty Overtime Tiers</h2>
+      <table>
+        <tr><th>Trigger</th><th>Rate</th><th>Notes / Contract Rule</th></tr>
+        <tr><td>Scheduled workday <code>&gt; 8.00h</code> up to <code>10.00h</code></td><td><b>1.5× OT</b></td><td>Paid leave &amp; Code 58 Holiday Leave count toward the 40h paid week (<code>ELM 434.131</code>).</td></tr>
+        <tr><td>Scheduled workday <code>&gt; 10.00h</code> or week <code>&gt; 56.00h</code></td><td><b>2.0× POT</b></td><td>Suspended during the 4-week December Exclusion Period (set dates in Settings).</td></tr>
+        <tr><td>1st Non-Scheduled (N/S) day worked</td><td><b>1.5×</b> (1–8h)<br><b>2.0×</b> (&gt;8h)</td><td>All worked hours on an N/S day are overtime.</td></tr>
+        <tr><td><b>2nd N/S day worked</b> in same Sat–Fri week</td><td><b>2.0× POT</b></td><td>All hours on the 2nd N/S day elevate to Penalty OT outside December (<code>NALC Art. 8.4.E</code> / <code>APWU Art. 8.4.D</code>).</td></tr>
+        <tr><td><code>&gt; 12.00h/day</code> or <code>&gt; 60.00h/week</code></td><td><b>2.5× (Art. 8.4.G)</b></td><td>Flagged in the Postal Week bar — stays active <b>even during December</b>.</td></tr>
+        <tr><td><b>NPMHU Mail Handlers</b> (Rate Schedule M)</td><td><b>1.5× OT only</b></td><td>Per <code>ELM Exhibit 434.141c</code>, Mail Handlers are ineligible for <code>2.0×</code> POT; TourClicks disables POT automatically when Union is <code>NPMHU</code> or Craft is <code>Mail Handler</code>.</td></tr>
+      </table>
+
+      <h2>City Carrier Auto-30m Lunch (`ELM 432.33`) &amp; `093 No-Lunch`</h2>
+      <p>City Carriers normally ring <code>BT</code> and <code>ET</code> on their scanner without punching <code>OL</code>/<code>IL</code>. Under <code>ELM 432.33</code>, TACS automatically deducts <b>30 minutes</b> whenever a carrier works more than <b>6.00 consecutive hours</b> without lunch punches.</p>
+      <div class="wiki-callout warn">
+        <b>Worked through lunch?</b> Tap the <b><code>093 No-Lunch</code></b> chip on <b>Today</b> to turn off the automatic 30-minute deduction for that date and remind yourself to verify management entered TACS Code <code>093</code> (preventing unpaid off-the-clock work under <code>Art. 41.3.K</code>).
+      </div>
+
+      <h2>Night Differential (`ELM 434.2`)</h2>
+      <p>TourClicks automatically counts all worked minutes falling between <b>6:00 PM (18:00) and 6:00 AM (06:00)</b> as Night Differential hours.</p>
+
+      <div class="wiki-footer"><a href="hundredths-and-tours.html">← Hundredths &amp; Tour 1</a> · <a href="city-carriers-t6-cca-ptf.html">Next: City Carriers, T-6, CCA &amp; PTF →</a></div>
+    </article>
+  </div>
+</body>
+</html>
