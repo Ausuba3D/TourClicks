@@ -62,13 +62,13 @@ for (const rel of REQUIRED) {
 }
 
 const sha256 = hash.digest('hex');
-const cacheName = `tourclicks-pwa-v2.3.0-${sha256.slice(0, 10)}`;
+const cacheName = `tourclicks-pwa-v2.3.1-${sha256.slice(0, 10)}`;
 let swText = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
 swText = swText.replace(/const CACHE_NAME = ['"][^'"]+['"];/, `const CACHE_NAME = '${cacheName}';`);
 fs.writeFileSync(path.join(OUT, 'sw.js'), swText, 'utf8');
 
 const buildInfo = {
-  web_version: '2.3.0',
+  web_version: '2.3.1',
   architecture: 'pure-pwa-webapk',
   cache_name: cacheName,
   bundle_sha256: sha256,

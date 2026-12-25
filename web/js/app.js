@@ -2766,6 +2766,120 @@ function prospectiveLeaveWarning(newRecords) {
   };
 }
 
+let editingLeaveId = null;
+let editingCaseId = null;
+let editingHolidayId = null;
+
+function resetLeaveEditMode() {
+  editingLeaveId = null;
+  const btn = document.getElementById('addLeave');
+  if (btn) btn.textContent = 'Save leave request';
+  document.getElementById('cancelEditLeave')?.classList.add('hidden');
+}
+
+function resetCaseEditMode() {
+  editingCaseId = null;
+  const btn = document.getElementById('addCase');
+  if (btn) btn.textContent = 'Save FMLA case';
+  document.getElementById('cancelEditCase')?.classList.add('hidden');
+}
+
+function resetHolidayEditMode() {
+  editingHolidayId = null;
+  const btn = document.getElementById('addHoliday');
+  if (btn) btn.textContent = 'Save holiday record';
+  document.getElementById('cancelEditHoliday')?.classList.add('hidden');
+}
+
+function loadLeaveForEdit(id) {
+  const rec = state.leaves.find(x => x.id === id);
+  if (!rec) return;
+  editingLeaveId = rec.id;
+  switchLeaveTab('request');
+  document.getElementById('leaveStart').value = rec.date;
+  document.getElementById('leaveEnd').value = rec.date;
+  document.getElementById('leaveCharge').value = leaveCharge(rec);
+  document.getElementById('leaveReason').value = rec.reason || 'other';
+  document.getElementById('leaveProtection').value = leaveProtection(rec);
+  syncLeaveCaseVisibility();
+  const caseSel = document.getElementById('leaveCase');
+  if (caseSel) caseSel.value = rec.caseId || '';
+  document.getElementById('leaveCode').value = rec.code || '';
+  document.getElementById('leaveNote').value = rec.note || '';
+  const markOff = document.getElementById('markOffUnavailable');
+  if (markOff) markOff.checked = Boolean(rec.unavailable);
+
+  if (rec.fromTime && rec.thruTime) {
+    setLeaveDurationMode('partial');
+    const fMin = clockToMinute(rec.fromTime);
+    const tMin = clockToMinute(rec.thruTime);
+    document.getElementById('leaveFromClock').value = fMin != null ? formatClock(fMin) : rec.fromTime;
+    document.getElementById('leaveFromUsps').value = fMin != null ? minuteToUsps(fMin) : '';
+    document.getElementById('leaveThruClock').value = tMin != null ? formatClock(tMin) : rec.thruTime;
+    document.getElementById('leaveThruUsps').value = tMin != null ? minuteToUsps(tMin) : '';
+    document.getElementById('leaveManualHours').value = rec.hours != null ? Number(rec.hours).toFixed(2) : '';
+    updatePartialStatus();
+  } else {
+    setLeaveDurationMode('full');
+    const dailyEl = document.getElementById('leaveDailyHours');
+    if (dailyEl) dailyEl.value = rec.hours != null ? Number(rec.hours) : 8;
+  }
+
+  buildLeavePreview();
+  const btn = document.getElementById('addLeave');
+  if (btn) btn.textContent = 'Update leave entry';
+  document.getElementById('cancelEditLeave')?.classList.remove('hidden');
+  document.getElementById('leaveStart')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast(`Editing leave entry for ${rec.date}.`, 'info');
+}
+
+function loadCaseForEdit(id) {
+  const c = state.fmlaCases.find(x => x.id === id);
+  if (!c) return;
+  editingCaseId = c.id;
+  switchLeaveTab('fmla');
+  document.getElementById('caseName').value = c.name || '';
+  document.getElementById('caseType').value = c.type || 'own';
+  document.getElementById('caseExpiry').value = c.expiry || '';
+  document.getElementById('caseReminder').value = Number(c.reminder || 30);
+  document.getElementById('caseReference').value = c.reference || '';
+  document.getElementById('caseDetails').value = c.details || '';
+  const btn = document.getElementById('addCase');
+  if (btn) btn.textContent = 'Update FMLA case';
+  document.getElementById('cancelEditCase')?.classList.remove('hidden');
+  document.getElementById('caseName')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast(`Editing FMLA case "${c.name}".`, 'info');
+}
+
+function loadHolidayForEdit(id) {
+  const h = state.holidays.find(x => x.id === id);
+  if (!h) return;
+  editingHolidayId = h.id;
+  switchLeaveTab('holidays');
+  document.getElementById('holidayActual').value = h.actual || '';
+  document.getElementById('holidayObserved').value = h.observed || '';
+  document.getElementById('holidayName').value = h.name || '';
+  document.getElementById('holidayWorked').value = h.worked ? 'yes' : 'no';
+  document.getElementById('holidayExchange').value = h.exchange ? 'yes' : 'no';
+  document.getElementById('holidayCredit').value = h.credit != null ? Number(h.credit) : 8;
+  document.getElementById('holidayPaidOffHours').value = h.holidayLeaveHours != null ? Number(h.holidayLeaveHours) : '';
+  document.getElementById('holidayCode').value = h.code || '28';
+  document.getElementById('holidayAssignmentStatus').value = h.assignmentStatus || 'not-reviewed';
+  document.getElementById('holidayVolunteeredAt').value = h.volunteeredAt || '';
+  document.getElementById('holidaySchedulePostedAt').value = h.schedulePostedAt || '';
+  document.getElementById('holidayNotifiedAt').value = h.notifiedAt || '';
+  document.getElementById('holidayAssignmentNotes').value = h.assignmentNotes || '';
+  if (h.assignmentNotes || (h.assignmentStatus && h.assignmentStatus !== 'not-reviewed') || h.volunteeredAt || h.schedulePostedAt || h.notifiedAt) {
+    const det = document.getElementById('holidayAssignmentStatus')?.closest('details');
+    if (det) det.open = true;
+  }
+  const btn = document.getElementById('addHoliday');
+  if (btn) btn.textContent = 'Update holiday record';
+  document.getElementById('cancelEditHoliday')?.classList.remove('hidden');
+  document.getElementById('holidayName')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast(`Editing holiday "${h.name}".`, 'info');
+}
+
 function saveLeaveRequest() {
   if (!leavePreviewBuilt || !document.querySelector('#leavePreview tr[data-date]')) {
     if (!buildLeavePreview()) return;
@@ -2780,7 +2894,8 @@ function saveLeaveRequest() {
   const charge = document.getElementById('leaveCharge').value;
   const code = document.getElementById('leaveCode').value.trim();
   const note = document.getElementById('leaveNote').value.trim();
-  const groupId = uid();
+  const existingEdit = editingLeaveId ? state.leaves.find(x => x.id === editingLeaveId) : null;
+  const groupId = existingEdit?.groupId || uid();
   const records = [];
 
   for (const tr of document.querySelectorAll('#leavePreview tr[data-date]')) {
@@ -2796,10 +2911,11 @@ function saveLeaveRequest() {
     }
     if (hours > 0 || unavailable) {
       records.push({
-        id: uid(), groupId, date, hours, unavailable,
+        id: existingEdit && records.length === 0 ? existingEdit.id : uid(),
+        groupId, date, hours, unavailable,
         reason, charge, hoursCharge: charge, protection, caseId, code, note,
         fromTime, thruTime, intervalVersion: fromTime && thruTime ? 1 : 0,
-        createdAt: new Date().toISOString()
+        createdAt: existingEdit?.createdAt || new Date().toISOString()
       });
     }
   }
@@ -2809,13 +2925,24 @@ function saveLeaveRequest() {
     return;
   }
 
+  // Temporarily exclude the entry being edited when checking prospective negative balance
+  const prevLeaves = state.leaves;
+  if (existingEdit) state.leaves = state.leaves.filter(x => x.id !== existingEdit.id);
   const warn = prospectiveLeaveWarning(records);
+  state.leaves = prevLeaves;
+
   const wwlWarnPart = state.settings?.leavePolicy?.wwlEnabled ? `, WWL: ${warn.wwlAfter.toFixed(2)}` : '';
   if (warn.negative && !confirm(`This request projects a negative leave balance (AL: ${warn.alAfter.toFixed(2)}, SL: ${warn.slAfter.toFixed(2)}${wwlWarnPart}). Save anyway?`)) {
     return;
   }
 
-  state.leaves.push(...records);
+  if (existingEdit) {
+    const idx = state.leaves.findIndex(x => x.id === existingEdit.id);
+    if (idx >= 0) state.leaves.splice(idx, 1, ...records);
+    else state.leaves.push(...records);
+  } else {
+    state.leaves.push(...records);
+  }
   if (charge === 'holiday') {
     for (const r of records) {
       if (Number(r.hours || 0) > 0) {
@@ -2828,6 +2955,8 @@ function saveLeaveRequest() {
       }
     }
   }
+  const wasEditing = Boolean(existingEdit);
+  resetLeaveEditMode();
   document.getElementById('leaveNote').value = '';
   setLeaveDurationMode('full');
   const lunchEl = document.getElementById('leaveLunchMinutes');
@@ -2840,7 +2969,7 @@ function saveLeaveRequest() {
   renderLeave();
   renderCalendar();
   renderToday();
-  showToast('Leave request saved — PS Form 3971 ready on the right/below.', 'good');
+  showToast(wasEditing ? 'Leave entry updated.' : 'Leave request saved — PS Form 3971 ready on the right/below.', 'good');
 }
 
 /* PS Form 3971 Grouping & Pure-JS Preview/Export */
@@ -3618,7 +3747,10 @@ function renderLeave() {
         </div>
         <div class="smalltext" style="margin-top:4px">${escHtml(c.type)} · Expires ${escHtml(c.expiry || 'not set')} · Warning ${Number(c.reminder || 30)}d${c.reference ? ` · Case #${escHtml(c.reference)}` : ''}</div>
         ${c.details ? `<div class="smalltext muted" style="margin-top:4px">${escHtml(c.details)}</div>` : ''}
-        <div style="margin-top:8px"><button class="btn small danger" type="button" data-del-case="${c.id}">Delete</button></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small secondary" type="button" data-edit-case="${c.id}">Edit</button>
+          <button class="btn small danger" type="button" data-del-case="${c.id}">Delete</button>
+        </div>
       </div>
     `;
   }).join('') : '<div class="muted smalltext">No FMLA cases saved yet.</div>';
@@ -3648,6 +3780,7 @@ function renderLeave() {
             </div>
             ${h.assignmentNotes ? `<div class="smalltext muted" style="margin-top:8px">${escHtml(h.assignmentNotes)}</div>` : ''}
             <div class="leave-entry-actions">
+              <button class="btn small secondary" type="button" data-edit-holiday="${h.id}">Edit</button>
               <button class="btn small secondary" type="button" data-open-holiday-date="${escHtml(h.observed)}">Open in Today</button>
               <button class="btn small outline" type="button" data-3971-holiday="${escHtml(h.observed)}">PS Form 3971 (Code 28)</button>
               <button class="btn small danger" type="button" data-del-holiday="${h.id}">Delete</button>
@@ -3784,7 +3917,10 @@ function renderLeave() {
               <div class="leave-entry-field"><span>Code</span>${escHtml(l.code || '--')}</div>
             </div>
             ${l.note ? `<div class="smalltext muted" style="margin-top:8px">${escHtml(l.note)}</div>` : ''}
-            <div class="leave-entry-actions"><button class="btn small danger" type="button" data-del-leave="${l.id}">Delete</button></div>
+            <div class="leave-entry-actions">
+              <button class="btn small secondary" type="button" data-edit-leave="${l.id}">Edit</button>
+              <button class="btn small danger" type="button" data-del-leave="${l.id}">Delete</button>
+            </div>
           </article>
         `;
       }).join('')}</div>`
@@ -5470,21 +5606,55 @@ function bindEvents() {
   document.getElementById('save1260Pdf')?.addEventListener('click', () => export1260Pdf('download'));
   document.getElementById('share1260Pdf')?.addEventListener('click', () => export1260Pdf('share'));
 
+  document.getElementById('cancelEditLeave')?.addEventListener('click', () => {
+    resetLeaveEditMode();
+    document.getElementById('leaveNote').value = '';
+    setLeaveDurationMode('full');
+    leavePreviewBuilt = false;
+    document.getElementById('leavePreview').innerHTML = '';
+    showToast('Edit canceled.', 'info');
+  });
+
+  document.getElementById('cancelEditCase')?.addEventListener('click', () => {
+    resetCaseEditMode();
+    for (const id of ['caseName', 'caseExpiry', 'caseReference', 'caseDetails']) document.getElementById(id).value = '';
+    document.getElementById('caseReminder').value = 30;
+    showToast('Edit canceled.', 'info');
+  });
+
+  document.getElementById('cancelEditHoliday')?.addEventListener('click', () => {
+    resetHolidayEditMode();
+    for (const id of ['holidayActual', 'holidayObserved', 'holidayName', 'holidayVolunteeredAt', 'holidaySchedulePostedAt', 'holidayNotifiedAt', 'holidayAssignmentNotes', 'holidayPaidOffHours']) {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    }
+    document.getElementById('holidayAssignmentStatus').value = 'not-reviewed';
+    showToast('Edit canceled.', 'info');
+  });
+
   document.getElementById('addCase').addEventListener('click', () => {
     const name = document.getElementById('caseName').value.trim();
     const expiry = document.getElementById('caseExpiry').value;
     if (!name || !expiry) return showToast('Enter a case label and expiration date.', 'warn');
-    state.fmlaCases.push({
-      id: uid(), name,
+    const payload = {
+      name,
       type: document.getElementById('caseType').value,
       expiry,
       reminder: Number(document.getElementById('caseReminder').value || 30),
       reference: document.getElementById('caseReference').value.trim(),
       details: document.getElementById('caseDetails').value.trim()
-    });
-    for (const id of ['caseName', 'caseReference', 'caseDetails']) document.getElementById(id).value = '';
+    };
+    const existing = editingCaseId ? state.fmlaCases.find(x => x.id === editingCaseId) : null;
+    if (existing) {
+      Object.assign(existing, payload);
+    } else {
+      state.fmlaCases.push({ id: uid(), ...payload });
+    }
+    resetCaseEditMode();
+    for (const id of ['caseName', 'caseExpiry', 'caseReference', 'caseDetails']) document.getElementById(id).value = '';
+    document.getElementById('caseReminder').value = 30;
     queueSave(); renderLeave(); renderCalendar(); renderAlerts();
-    showToast('FMLA case saved.', 'good');
+    showToast(existing ? 'FMLA case updated.' : 'FMLA case saved.', 'good');
   });
 
   document.getElementById('holidayActual').addEventListener('change', e => {
@@ -5513,7 +5683,7 @@ function bindEvents() {
     const paidOffRaw = document.getElementById('holidayPaidOffHours')?.value;
     const holidayLeaveHours = paidOffRaw != null && String(paidOffRaw).trim() !== '' ? Math.max(0, Number(paidOffRaw)) : null;
 
-    const existing = state.holidays.find(h => h.actual === actual);
+    const existing = (editingHolidayId && state.holidays.find(h => h.id === editingHolidayId)) || state.holidays.find(h => h.actual === actual);
     const payload = {
       actual, observed, name,
       worked,
@@ -5532,6 +5702,7 @@ function bindEvents() {
     } else {
       state.holidays.push({ id: uid(), ...payload });
     }
+    resetHolidayEditMode();
     if (!exchange) {
       state.leaves = state.leaves.filter(l => !(l.date === observed && leaveCharge(l) === 'holiday'));
     }
@@ -5619,13 +5790,30 @@ function bindEvents() {
       openOrCreateHolidayExchange3971(gen3971Hol.getAttribute('data-3971-holiday'));
       return;
     }
+    const ec = e.target.closest('[data-edit-case]');
+    if (ec) {
+      loadCaseForEdit(ec.dataset.editCase);
+      return;
+    }
+    const el = e.target.closest('[data-edit-leave]');
+    if (el) {
+      loadLeaveForEdit(el.dataset.editLeave);
+      return;
+    }
+    const eh = e.target.closest('[data-edit-holiday]');
+    if (eh) {
+      loadHolidayForEdit(eh.dataset.editHoliday);
+      return;
+    }
     const dc = e.target.closest('[data-del-case]');
     if (dc && confirm('Delete this FMLA case?')) {
+      if (editingCaseId === dc.dataset.delCase) resetCaseEditMode();
       state.fmlaCases = state.fmlaCases.filter(x => x.id !== dc.dataset.delCase);
       queueSave(); renderLeave(); renderCalendar(); renderAlerts();
     }
     const dl = e.target.closest('[data-del-leave]');
     if (dl && confirm('Delete this leave entry?')) {
+      if (editingLeaveId === dl.dataset.delLeave) resetLeaveEditMode();
       const target = state.leaves.find(x => x.id === dl.dataset.delLeave);
       state.leaves = state.leaves.filter(x => x.id !== dl.dataset.delLeave);
       if (target && leaveCharge(target) === 'holiday') {
@@ -5636,6 +5824,7 @@ function bindEvents() {
     }
     const dh = e.target.closest('[data-del-holiday]');
     if (dh && confirm('Delete this holiday record?')) {
+      if (editingHolidayId === dh.dataset.delHoliday) resetHolidayEditMode();
       const target = state.holidays.find(x => x.id === dh.dataset.delHoliday);
       state.holidays = state.holidays.filter(x => x.id !== dh.dataset.delHoliday);
       if (target?.observed) {

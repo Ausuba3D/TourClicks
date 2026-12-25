@@ -10,7 +10,7 @@
   <meta name="description" content="TourClicks — Free offline USPS timecard PWA, hundredths time calculator (0.01 hr = 36s), NALC 6-week rotating SDO &amp; T-6 route calendar, CCA 12h/360-day tracker, PS Form 1260 &amp; 3971 PDFs, PS Form 3996/1571 logs, Wounded Warrior Leave, and on-device LiteBlue OCR." />
   <meta name="keywords" content="TourClicks, USPS hundredths calculator, USPS time converter, NALC rotating day off calendar, USPS color coded SDO calendar, T-6 carrier technician schedule, CCA 360 day break tracker, USPS 093 no lunch, fillable PS Form 1260 PDF, PS Form 3971 PDF generator, PS Form 3996 tracker, PS Form 1571 log, USPS penalty overtime tracker, USPS Wounded Warrior Leave, LiteBlue virtual timecard OCR, Ausuba3D" />
   <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/" />
-  <meta name="app-version" content="2.3.0" />
+  <meta name="app-version" content="2.3.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="TourClicks" />
@@ -42,7 +42,7 @@
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Android, iOS, Windows, macOS, Linux, ChromeOS",
       "browserRequirements": "Requires modern browser with IndexedDB and JavaScript",
-      "softwareVersion": "2.3.0",
+      "softwareVersion": "2.3.1",
       "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
@@ -133,7 +133,7 @@
           <h1>TourClicks</h1>
           <span class="pp-badge-header tabular" id="headerPpBadge">PP01-WK1</span>
         </div>
-        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.3.0</div>
+        <div class="subtitle">Your tour. Your time. · Pure PWA · v2.3.1</div>
       </div>
       <div class="header-actions">
         <button type="button" class="header-timer-pill tabular hidden no-print" id="headerTimerPill" title="Jump to active timer">
@@ -183,7 +183,7 @@
               </span>
               <span class="header-menu-copy">
                 <b>About TourClicks</b>
-                <small>v2.3.0 · App info, storage &amp; privacy</small>
+                <small>v2.3.1 · App info, storage &amp; privacy</small>
               </span>
             </button>
             <button type="button" class="header-menu-item" id="themeToggleBtn" role="menuitem">
@@ -1009,6 +1009,7 @@
           <div class="row no-print" style="margin-top:10px">
             <button type="button" class="btn secondary" id="previewLeave">Preview dates</button>
             <button type="button" class="btn" id="addLeave">Save leave request</button>
+            <button type="button" class="btn secondary hidden" id="cancelEditLeave">Cancel edit</button>
           </div>
           <div id="leavePreview" style="margin-top:10px"></div>
         </div>
@@ -1067,7 +1068,10 @@
               </div>
             </div>
           </details>
-          <button type="button" class="btn no-print" id="addHoliday" style="margin-top:10px">Save holiday record</button>
+          <div class="row no-print" style="margin-top:10px">
+            <button type="button" class="btn" id="addHoliday">Save holiday record</button>
+            <button type="button" class="btn secondary hidden" id="cancelEditHoliday">Cancel edit</button>
+          </div>
           <div id="holidayList" style="margin-top:12px"></div>
         </div>
 
@@ -1085,7 +1089,10 @@
             <div class="field"><label for="caseReference">FMLA case number</label><input id="caseReference" placeholder="Optional" /></div>
             <div class="field"><label for="caseDetails">Approved frequency or details</label><input id="caseDetails" placeholder="Up to 2 days/month or 3 days/week, 8h each." /></div>
           </div>
-          <button type="button" class="btn no-print" id="addCase" style="margin-top:10px">Save FMLA case</button>
+          <div class="row no-print" style="margin-top:10px">
+            <button type="button" class="btn" id="addCase">Save FMLA case</button>
+            <button type="button" class="btn secondary hidden" id="cancelEditCase">Cancel edit</button>
+          </div>
           <div id="caseList" style="margin-top:12px"></div>
         </div>
       </div>
@@ -1711,12 +1718,12 @@
         </details>
 
         <details class="settings-panel span-12 subview-pane hidden-pane" id="aboutSettingsPanel" data-settings-pane="about" open>
-          <summary><b>About TourClicks</b><span class="settings-summary tabular" id="aboutVersionSummary">v2.3.0 · Pure PWA</span></summary>
+          <summary><b>About TourClicks</b><span class="settings-summary tabular" id="aboutVersionSummary">v2.3.1 · Pure PWA</span></summary>
           <div class="accordion-body">
             <div class="about-hero-box">
               <img alt="TourClicks app icon" class="about-hero-icon" src="icons/tourclicks-icon.png" />
               <div class="about-hero-copy">
-                <div class="about-hero-title">TourClicks <span class="tag tabular" id="aboutBadgeVersion">v2.3.0</span></div>
+                <div class="about-hero-title">TourClicks <span class="tag tabular" id="aboutBadgeVersion">v2.3.1</span></div>
                 <div class="smalltext muted">Your tour. Your time. · Privacy-first USPS Timecard, Hundredths, Leave, FMLA &amp; Fillable Forms PWA</div>
                 <div class="about-hero-badges">
                   <span class="tag status-work">100% Local-First</span>
@@ -1729,7 +1736,7 @@
             <div class="about-meta-grid">
               <div class="about-meta-card">
                 <span>Version &amp; Build</span>
-                <b class="tabular" id="aboutAppVersion">TourClicks v2.3.0 · Pure PWA</b>
+                <b class="tabular" id="aboutAppVersion">TourClicks v2.3.1 · Pure PWA</b>
               </div>
               <div class="about-meta-card">
                 <span>Local Database &amp; Schema</span>
@@ -2070,7 +2077,7 @@
     <div class="dialog-body" style="display:grid;gap:10px">
       <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:280px;width:100%;height:auto;border-radius:12px;border:1px solid var(--border)" />
       <div>
-        <b>TourClicks v2.3.0 — Pure PWA</b>
+        <b>TourClicks v2.3.1 — Pure PWA</b>
         <div class="smalltext muted">Independent personal recordkeeping software by Ausuba3D. 100% free, local-first, and offline — not affiliated with or endorsed by USPS or any labor union.</div>
       </div>
       <a class="btn coffee-cta-btn" href="https://buymeacoffee.com/Ausuba3D" target="_blank" rel="noopener">
