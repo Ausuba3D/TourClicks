@@ -314,6 +314,228 @@ h1, h2, h3, h4 {
   height: 18px;
 }
 
+.coffee-header-btn {
+  color: #FBBF24;
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.10);
+}
+
+.coffee-header-btn:hover {
+  border-color: #FBBF24;
+  background: rgba(251, 191, 36, 0.20);
+  color: #FDE68A;
+}
+
+.coffee-cta-btn {
+  background: linear-gradient(135deg, #F59E0B 0%, #FBBF24 100%);
+  color: #1C1917;
+  border-color: rgba(251, 191, 36, 0.6);
+  font-weight: 850;
+}
+
+.ui-mode-pill {
+  height: auto;
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--header-btn-border);
+  background: var(--header-btn-bg);
+  color: var(--header-fg);
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.ui-mode-pill:hover {
+  border-color: var(--border-active);
+  color: #38BDF8;
+}
+
+.ui-mode-pill .mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34D399;
+}
+
+.ui-mode-pill.is-full .mode-dot {
+  background: #38BDF8;
+}
+
+/* Sub-View Segmented Pill Bars & Preset Chips (Dynamic Content-Hugging Sizing) */
+.subview-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: auto;
+  max-width: 100%;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.subview-tab {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.subview-tab:hover {
+  color: var(--ink);
+  background: var(--bg-card-subtle);
+}
+
+.subview-tab.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+.subview-tab .tab-count {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.subview-tab:not(.active) .tab-count {
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.subview-pane.hidden-pane {
+  display: none !important;
+}
+
+.inline-mode-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: auto;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-strong);
+}
+
+.inline-mode-btn {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: background 0.15s, color 0.15s;
+}
+
+.inline-mode-btn.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+.preset-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.preset-chip {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-elevated);
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.preset-chip:hover,
+.preset-chip.active {
+  border-color: var(--border-active);
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.ns-day-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 5px 0 8px;
+}
+
+.ns-day-pill {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-elevated);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  transition: all 0.14s;
+}
+
+.ns-day-pill.is-off {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.hundredths-cheat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-elevated);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
 /* Primary Navigation (Desktop Sticky Top, Mobile Fixed 6-Icon Bottom) */
 .primary-nav {
   position: sticky;
@@ -885,7 +1107,43 @@ input[readonly] {
   box-shadow: 0 6px 18px rgba(14, 165, 233, 0.25);
 }
 
-/* 2x2 / 4-Col Always-Visible Punch Grid */
+/* Centered Big Hero Stamp Bar */
+.hero-punch-bar.centered-hero {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px 18px;
+  gap: 11px;
+}
+
+.hero-punch-bar.centered-hero .hero-punch-copy {
+  max-width: 540px;
+}
+
+.hero-punch-bar.centered-hero .hero-stamp-btn {
+  min-height: 56px;
+  min-width: min(100%, 360px);
+  padding: 12px 26px;
+  font-size: 16.5px;
+  font-weight: 850;
+  letter-spacing: 0.01em;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.32);
+}
+
+.punch-format-row {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+[data-ui-mode="simple"] .punch-format-row {
+  display: flex;
+}
 .punch-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -974,6 +1232,379 @@ input[readonly] {
 
 .suggested-punch::placeholder {
   font-style: italic;
+}
+
+.punch-usps-chip {
+  display: none;
+  margin-top: 5px;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-card-subtle);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.25;
+  align-items: center;
+  gap: 5px;
+}
+
+.punch-usps-chip:hover {
+  border-color: var(--border-active);
+  color: var(--primary-text);
+}
+
+/* Simple Mode Progressive Disclosure on Today (Supports 100s Default OR AM/PM Switch) */
+[data-ui-mode="simple"] .punch-card:not(.show-usps) .time-pair {
+  grid-template-columns: 1fr;
+}
+
+[data-ui-mode="simple"][data-simple-time="usps"] .punch-card:not(.show-usps) .clock-col {
+  display: none;
+}
+
+[data-ui-mode="simple"][data-simple-time="clock"] .punch-card:not(.show-usps) .usps-col {
+  display: none;
+}
+
+[data-ui-mode="simple"] .punch-card:not(.show-usps) .time-pair label {
+  display: none;
+}
+
+[data-ui-mode="simple"] .punch-card:not(.show-usps) .punch-usps-chip {
+  display: inline-flex;
+}
+
+[data-ui-mode="simple"] #todayMetricGrid:not(.show-all-metrics) {
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+
+[data-ui-mode="simple"] #todayMetricGrid:not(.show-all-metrics) .metric-detail:not(.has-value) {
+  display: none;
+}
+
+.metrics-expand-row {
+  display: none;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+[data-ui-mode="simple"] .metrics-expand-row {
+  display: flex;
+}
+
+.metrics-expand-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-card-subtle);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.metrics-expand-btn:hover {
+  border-color: var(--border-active);
+  color: var(--primary-text);
+}
+
+/* Collapsible Live Timers Card */
+.timer-collapsible {
+  padding: 0;
+}
+
+.timer-collapsible > summary {
+  list-style: none;
+  padding: 14px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.timer-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.timer-collapsible > summary h2 {
+  margin: 0;
+}
+
+.timer-collapsible .timer-collapsible-body {
+  padding: 0 16px 16px;
+}
+
+/* Lunch Countdown Presets, Target IL Box & Overdue State */
+.lunch-presets-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lunch-custom-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lunch-custom-input-wrap input {
+  width: 74px !important;
+  min-height: 34px !important;
+  padding: 4px 8px !important;
+  font-weight: 750;
+  text-align: center;
+}
+
+.lunch-countdown-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.lunch-target-box {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-subtle);
+  text-align: right;
+  min-width: 195px;
+}
+
+.lunch-target-box strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 850;
+  color: var(--warn-text);
+  line-height: 1.2;
+  margin: 2px 0;
+}
+
+.lunch-target-box small {
+  display: block;
+  font-size: 12px;
+}
+
+.timer-card.overdue {
+  border-color: var(--bad);
+  box-shadow: 0 0 0 2px var(--bad-soft);
+}
+
+.timer-card.overdue .timer-display {
+  color: var(--bad-text);
+}
+
+/* Compact 2-Way Converter & Offset ET Highlight */
+.compact-converter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.compact-conv-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-elevated);
+}
+
+.compact-conv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-conv-row input {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.conv-arrow {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.compact-result {
+  margin-top: 0 !important;
+  font-size: 19px !important;
+  white-space: nowrap;
+}
+
+.metric.offset-highlight {
+  border-color: var(--border-active);
+  background: var(--primary-soft);
+}
+
+.metric.offset-highlight strong {
+  color: var(--primary-text);
+  font-size: 17px;
+}
+
+/* Social Support Cards */
+.social-support-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.social-support-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-elevated);
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color 0.15s, transform 0.1s, background 0.15s;
+}
+
+.social-support-card:hover {
+  border-color: var(--border-active);
+  transform: translateY(-1px);
+}
+
+.social-support-card.coffee {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: var(--warn-soft);
+}
+
+.social-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--primary-text);
+}
+
+.social-support-card.coffee .social-icon-wrap {
+  color: var(--warn-text);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.social-support-card.linktree .social-icon-wrap {
+  color: var(--good-text);
+}
+
+.social-icon-wrap svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Optional Live Retirement Countdown Card */
+.retirement-card {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.11) 0%, var(--bg-card) 62%);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.retirement-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.retirement-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.retirement-clock-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ret-unit {
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.ret-unit strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 850;
+  color: var(--good-text);
+  line-height: 1.15;
+}
+
+.ret-unit span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.retirement-postal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.ret-postal-pill {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-subtle);
+  font-size: 11.5px;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ret-postal-pill b {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .compact-converter-grid,
+  .social-support-grid {
+    grid-template-columns: 1fr;
+  }
+  .retirement-clock-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lunch-target-box {
+    width: 100%;
+    text-align: left;
+  }
 }
 
 /* Postal Week (Sat-Fri) 40h / 56h Progress Card */
@@ -1355,11 +1986,14 @@ input[readonly] {
 .status-pill {
   display: inline-flex;
   align-items: center;
+  width: auto;
+  min-width: 0;
   gap: 4px;
   border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 11.5px;
+  padding: 2px 7px;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1.2;
   background: var(--bg-card-elevated);
   border: 1px solid var(--border);
   color: var(--ink-secondary);
@@ -1618,13 +2252,13 @@ input[readonly] {
   color: var(--primary-text);
 }
 
-/* Timeline */
+/* Timeline (Dynamic Compact Day Pills) */
 .date-strip {
   display: flex;
-  gap: 8px;
+  gap: 5px;
   overflow-x: auto;
-  padding: 4px 2px 8px;
-  margin-top: 10px;
+  padding: 3px 2px 6px;
+  margin-top: 8px;
   scrollbar-width: none;
 }
 
@@ -1633,34 +2267,39 @@ input[readonly] {
 }
 
 .date-chip {
-  flex: 0 0 72px;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--bg-card-elevated);
-  padding: 8px 6px;
+  padding: 4px 9px;
   text-align: center;
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .date-chip .weekday {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
+  line-height: 1.1;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 .date-chip .daynum {
-  font-size: 20px;
+  font-size: 14.5px;
   font-weight: 850;
   color: var(--ink);
-  line-height: 1.05;
+  line-height: 1.15;
 }
 
 .date-chip .month {
-  font-size: 10px;
+  font-size: 9.5px;
+  line-height: 1.1;
   color: var(--muted);
 }
 
@@ -2568,8 +3207,14 @@ dialog::backdrop {
 }
 
 @media (max-width: 480px) {
-  .punch-grid {
+  [data-ui-mode="full"] .punch-grid {
     grid-template-columns: 1fr;
+  }
+  [data-ui-mode="simple"] .punch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-ui-mode="simple"] .punch-card.show-usps {
+    grid-column: 1 / -1;
   }
   .partial-time-row,
   .ps3971-preview-grid,
@@ -2634,6 +3279,15 @@ dialog::backdrop {
 
   #reports.view {
     display: block !important;
+  }
+
+  #reports [data-reports-pane="summary"] {
+    display: block !important;
+  }
+
+  #reports [data-reports-pane="ocr"],
+  .subview-tabs {
+    display: none !important;
   }
 
   .card {

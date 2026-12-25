@@ -510,6 +510,7 @@ function saveReviewedComparison() {
 function openSavedComparison(id) {
   const item = state.comparisons.find(c => c.id === id);
   if (!item) return;
+  if (typeof switchReportsTab === 'function') switchReportsTab('ocr');
   document.getElementById('ocrRecordType').value = item.type;
   document.getElementById('ocrComparisonDate').value = item.date;
   document.getElementById('ocrRawText').value = item.rawText || '';

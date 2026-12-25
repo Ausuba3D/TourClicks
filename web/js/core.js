@@ -3,7 +3,7 @@
    ========================================================================== */
 'use strict';
 
-const TC_VERSION = '2.0.0';
+const TC_VERSION = '2.1.0';
 // Keep DB_NAME='janus-timebook-db' so existing IndexedDB records & JSON backups migrate 100% intact
 const DB_NAME = 'janus-timebook-db';
 const DB_VERSION = 2;
@@ -33,9 +33,17 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const PROFILE_DEFAULTS = {
   firstName: '', middleInitial: '', lastName: '', ein: '',
   craft: 'Maintenance', union: 'APWU', careerStatus: 'Career',
-  position: '', levelStep: '', hourlyPayRate: '',
+  position: '', payLevel: '', payStep: '', levelStep: '', hourlyPayRate: '',
   installation: '', facilityType: '', workLocation: '',
   city: '', stateCode: 'PR', zip: '', financeNumber: '', supervisor: ''
+};
+
+const RETIREMENT_DEFAULTS = {
+  enabled: false,
+  targetDate: '',
+  targetTime: '',
+  label: 'Countdown to Retirement',
+  position: 'bottom' // 'bottom' (below Lunch Timer) | 'top' (very top of Today)
 };
 
 const SUPPORT_DEFAULTS = {
@@ -46,8 +54,7 @@ const SUPPORT_DEFAULTS = {
 };
 
 const TIMER_DEFAULTS = {
-  tour: { active: false, startedAt: null, accumulatedMs: 0 },
-  lunch: { active: false, startedAt: null, accumulatedMs: 0 }
+  lunch: { active: false, startedAt: null, accumulatedMs: 0, durationMinutes: 30, preset: '30', alertedRunAt: 0 }
 };
 
 const HOLIDAY_POLICY_DEFAULTS = {
@@ -55,6 +62,13 @@ const HOLIDAY_POLICY_DEFAULTS = {
   scheduleAwareDesignated: true,
   defaultHolidayHours: 8,
   defaultExchangeCode: '28'
+};
+
+const TOUR_SCHEDULE_PRESETS = {
+  tour2:   { label: 'Tour 2 · Day (5:00a–1:30p)',       start: '05:00:00', end: '13:30:00', lunchMinutes: 30, nsDays: [0, 6] },
+  carrier: { label: 'Carrier / Window (7:30a–4:00p)',   start: '07:30:00', end: '16:00:00', lunchMinutes: 30, nsDays: [0, 3] },
+  tour3:   { label: 'Tour 3 · Evening (2:00p–10:30p)',  start: '14:00:00', end: '22:30:00', lunchMinutes: 30, nsDays: [0, 6] },
+  tour1:   { label: 'Tour 1 · Overnight (10:00p–6:30a)',start: '22:00:00', end: '06:30:00', lunchMinutes: 30, nsDays: [5, 6] }
 };
 
 const defaultScheduleByWeekday = {
@@ -81,6 +95,9 @@ const DEFAULT_STATE = {
   settings: {
     schemaVersion: 7,
     setupComplete: false,
+    uiMode: 'simple',
+    simpleTimeFormat: 'usps',
+    retirement: RETIREMENT_DEFAULTS,
     scheduleByWeekday: defaultScheduleByWeekday,
     schedule: defaultSchedule,
     lunchMinutes: 30,
@@ -135,7 +152,7 @@ function showToast(message, kind = 'info', durationMs = 3400) {
   }, durationMs);
 }
 
-/* Theme Management (Carbon & Sky Dark  <->  Postal Cobalt Light) */
+/* Theme & UI Density Management (Simple vs. Full Mode) */
 function getTheme() {
   return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
@@ -153,6 +170,42 @@ function applyTheme(theme) {
     sun.classList.toggle('hidden', next === 'light');
     moon.classList.toggle('hidden', next === 'dark');
   }
+}
+
+function getUiMode() {
+  return document.documentElement.getAttribute('data-ui-mode') === 'full' ? 'full' : 'simple';
+}
+
+function applyUiMode(mode) {
+  const next = mode === 'full' ? 'full' : 'simple';
+  document.documentElement.setAttribute('data-ui-mode', next);
+  try { localStorage.setItem('tourclicks-ui-mode', next); } catch (_) {}
+  if (state && state.settings) state.settings.uiMode = next;
+  const label = document.getElementById('uiModeToggleText');
+  if (label) label.textContent = next === 'full' ? 'Full' : 'Simple';
+  const btn = document.getElementById('uiModeToggleBtn');
+  if (btn) {
+    btn.classList.toggle('is-full', next === 'full');
+    btn.setAttribute('aria-pressed', next === 'full' ? 'true' : 'false');
+    btn.title = next === 'full'
+      ? 'Full view active (all fields & metrics shown) — tap for Simple view'
+      : 'Simple view active (clean essentials) — tap for Full view';
+  }
+  const sel = document.getElementById('setUiModeSelect');
+  if (sel && sel.value !== next) sel.value = next;
+}
+
+function getSimpleTimeFormat() {
+  return document.documentElement.getAttribute('data-simple-time') === 'clock' ? 'clock' : 'usps';
+}
+
+function applySimpleTimeFormat(fmt) {
+  const next = fmt === 'clock' ? 'clock' : 'usps';
+  document.documentElement.setAttribute('data-simple-time', next);
+  try { localStorage.setItem('tourclicks-simple-time', next); } catch (_) {}
+  if (state && state.settings) state.settings.simpleTimeFormat = next;
+  document.getElementById('simpleFmtUspsBtn')?.classList.toggle('active', next === 'usps');
+  document.getElementById('simpleFmtClockBtn')?.classList.toggle('active', next === 'clock');
 }
 
 /* Clock & USPS Hundredths Math (1 USPS hundredth = 36 seconds) */
@@ -662,18 +715,33 @@ function mergeDefaults() {
   }
   state.settings.lunchMinutes = Number(state.settings.lunchMinutes || 30);
   state.settings.autoServiceDay = state.settings.autoServiceDay !== false;
+  if (prior.uiMode === 'full' || prior.uiMode === 'simple') {
+    state.settings.uiMode = prior.uiMode;
+  } else {
+    let savedMode = 'simple';
+    try { savedMode = localStorage.getItem('tourclicks-ui-mode') === 'full' ? 'full' : 'simple'; } catch (_) {}
+    state.settings.uiMode = savedMode;
+  }
+  if (prior.simpleTimeFormat === 'clock' || prior.simpleTimeFormat === 'usps') {
+    state.settings.simpleTimeFormat = prior.simpleTimeFormat;
+  } else {
+    let savedFmt = 'usps';
+    try { savedFmt = localStorage.getItem('tourclicks-simple-time') === 'clock' ? 'clock' : 'usps'; } catch (_) {}
+    state.settings.simpleTimeFormat = savedFmt;
+  }
+  state.settings.retirement = { ...RETIREMENT_DEFAULTS, ...(state.settings.retirement || {}) };
+  state.settings.retirement.position = state.settings.retirement.position === 'top' ? 'top' : 'bottom';
   state.settings.holidayPolicy = { ...HOLIDAY_POLICY_DEFAULTS, ...(state.settings.holidayPolicy || {}) };
   state.settings.holidayPolicy.defaultHolidayHours = Math.max(0, Math.min(24, Number(state.settings.holidayPolicy.defaultHolidayHours ?? 8)));
   state.settings.holidayPolicy.scheduleAwareDesignated = state.settings.holidayPolicy.scheduleAwareDesignated !== false;
   state.settings.holidayPolicy.defaultExchangeCode = String(state.settings.holidayPolicy.defaultExchangeCode || '28').trim() || '28';
-  state.settings.profile = { ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) };
+  state.settings.profile = migrateLegacyLevelStep({ ...PROFILE_DEFAULTS, ...(state.settings.profile || {}) });
   state.settings.support = { ...SUPPORT_DEFAULTS };
   state.settings.reportPrivacy = state.settings.reportPrivacy || 'union';
   state.settings.ps3971 = { payLocation: '', daCode: '', contact: '', doNotCall: false, ...(state.settings.ps3971 || {}) };
   state.settings.ps1260 = { payLocation: '', route: '', operationNo: '', ...(state.settings.ps1260 || {}) };
 
   state.timers = {
-    tour: { ...TIMER_DEFAULTS.tour, ...(state.timers?.tour || {}) },
     lunch: { ...TIMER_DEFAULTS.lunch, ...(state.timers?.lunch || {}) }
   };
 
@@ -1579,6 +1647,156 @@ function upsertHolidayRecordForDate(date, patch = {}) {
   if (existing.holidayLeaveHours === '') existing.holidayLeaveHours = null;
   else if (existing.holidayLeaveHours != null) existing.holidayLeaveHours = Math.max(0, Number(existing.holidayLeaveHours));
   return existing;
+}
+
+/* Profile, Level/Step & Retirement Countdown Helpers */
+function migrateLegacyLevelStep(p) {
+  if (!p) return { ...PROFILE_DEFAULTS };
+  p.payLevel = String(p.payLevel ?? '').trim();
+  p.payStep = String(p.payStep ?? '').trim();
+  const raw = String(p.levelStep ?? '').trim();
+  if (raw && !p.payLevel && !p.payStep) {
+    const stepMatch = raw.match(/(?:level|lvl|grade|gr)?\s*([A-Za-z0-9-]+)\s*(?:\/|·|,|\s+step\s+|\s+st\.?\s+|\s+-\s+)([A-Za-z0-9-]+)/i);
+    if (stepMatch) {
+      p.payLevel = stepMatch[1].trim();
+      p.payStep = stepMatch[2].trim();
+    } else {
+      const dashParts = raw.split(/\s*[/·]\s*/);
+      if (dashParts.length === 2) {
+        p.payLevel = dashParts[0].replace(/^(level|lvl|grade)\s*/i, '').trim();
+        p.payStep = dashParts[1].replace(/^step\s*/i, '').trim();
+      } else {
+        p.payLevel = raw.replace(/^(level|lvl|grade)\s*/i, '').trim();
+      }
+    }
+  }
+  return p;
+}
+
+function formatProfileLevelStep(p) {
+  if (!p) return '';
+  const lvl = String(p.payLevel ?? '').trim();
+  const stp = String(p.payStep ?? '').trim();
+  const parts = [];
+  if (lvl) {
+    parts.push(/^(level|lvl|grade|cc-|eas|psc|rca)/i.test(lvl) ? lvl : `Level ${lvl}`);
+  }
+  if (stp) {
+    parts.push(/^step/i.test(stp) ? stp : `Step ${stp}`);
+  }
+  if (parts.length) return parts.join(' · ');
+  return String(p.levelStep ?? '').trim();
+}
+
+let _retWorkdaysCache = { key: '', count: 0 };
+
+function countScheduledWorkdaysBetween(startIso, endIso, includeStartDay = false) {
+  if (!startIso || !endIso || endIso < startIso) return 0;
+  const schedSig = [0, 1, 2, 3, 4, 5, 6].map(i => weeklyScheduleForDay(i).isNonScheduled ? '0' : '1').join('');
+  const holMode = state?.settings?.holidayPolicy?.scheduleAwareDesignated === false ? 'std' : 'des';
+  const customHolSig = (state?.holidays || []).map(h => `${h.actual}:${h.observed}`).join('|');
+  const cacheKey = `${startIso}|${endIso}|${includeStartDay ? 1 : 0}|${schedSig}|${holMode}|${customHolSig}`;
+  if (_retWorkdaysCache.key === cacheKey) return _retWorkdaysCache.count;
+
+  const startYr = parseDate(startIso).getFullYear();
+  const endYr = parseDate(endIso).getFullYear();
+  if (endYr - startYr > 55) return 0;
+
+  const activeHolidays = new Set();
+  const customByActual = new Map();
+  for (const ch of (state?.holidays || [])) {
+    if (ch.actual) customByActual.set(ch.actual, ch);
+  }
+  for (let yr = startYr - 1; yr <= endYr + 1; yr++) {
+    for (const bh of uspsHolidays(yr)) {
+      const ov = customByActual.get(bh.actual);
+      activeHolidays.add(ov?.observed || bh.observed);
+    }
+  }
+  for (const ch of (state?.holidays || [])) {
+    if (ch.observed) activeHolidays.add(ch.observed);
+  }
+
+  let count = 0;
+  let cursor = includeStartDay ? parseDate(startIso) : addDays(parseDate(startIso), 1);
+  const endDt = parseDate(endIso);
+  while (cursor <= endDt) {
+    const iso = isoDate(cursor);
+    const dow = cursor.getDay();
+    if (!weeklyScheduleForDay(dow).isNonScheduled && !activeHolidays.has(iso)) {
+      count++;
+    }
+    cursor = addDays(cursor, 1);
+  }
+
+  _retWorkdaysCache = { key: cacheKey, count };
+  return count;
+}
+
+function calcRetirementCountdown(now = new Date()) {
+  const cfg = state?.settings?.retirement;
+  if (!cfg || !cfg.enabled || !cfg.targetDate) return null;
+  const [ty, tm, td] = String(cfg.targetDate).split('-').map(Number);
+  if (!ty || !tm || !td) return null;
+
+  const targetSched = weeklyScheduleForDay(new Date(ty, tm - 1, td, 12, 0, 0).getDay());
+  const rawClock = parseClockText(cfg.targetTime) || parseClockText(targetSched?.end) || '13:30:00';
+  const [th, tmin, ts] = rawClock.split(':').map(Number);
+  const targetDt = new Date(ty, tm - 1, td, th || 0, tmin || 0, ts || 0);
+  const diffMs = targetDt.getTime() - now.getTime();
+
+  if (diffMs <= 0) {
+    return {
+      reached: true,
+      label: cfg.label || 'Countdown to Retirement',
+      targetDate: cfg.targetDate,
+      position: cfg.position === 'top' ? 'top' : 'bottom',
+      years: 0, months: 0, days: 0, hours: 0, minutes: 0, seconds: 0,
+      payPeriods: 0, workdays: 0
+    };
+  }
+
+  // Exact calendar Years / Months / Days / Hours / Minutes / Seconds breakdown
+  let years = targetDt.getFullYear() - now.getFullYear();
+  let months = targetDt.getMonth() - now.getMonth();
+  let days = targetDt.getDate() - now.getDate();
+  let hours = targetDt.getHours() - now.getHours();
+  let minutes = targetDt.getMinutes() - now.getMinutes();
+  let seconds = targetDt.getSeconds() - now.getSeconds();
+
+  if (seconds < 0) { seconds += 60; minutes--; }
+  if (minutes < 0) { minutes += 60; hours--; }
+  if (hours < 0) { hours += 24; days--; }
+  if (days < 0) {
+    const prevMonthLastDay = new Date(targetDt.getFullYear(), targetDt.getMonth(), 0).getDate();
+    days += prevMonthLastDay;
+    months--;
+  }
+  if (months < 0) { months += 12; years--; }
+
+  const todayStr = isoDate(now);
+  const todaySched = weeklyScheduleForDay(now.getDay());
+  const todayEndClock = parseClockText(todaySched?.end) || '13:30:00';
+  const [eh, em] = todayEndClock.split(':').map(Number);
+  const includeToday = (now.getHours() * 60 + now.getMinutes()) < ((eh || 13) * 60 + (em || 30));
+  const workdays = countScheduledWorkdaysBetween(todayStr, cfg.targetDate, includeToday);
+  const payPeriods = diffMs / (14 * 86400000);
+
+  return {
+    reached: false,
+    label: cfg.label || 'Countdown to Retirement',
+    targetDate: cfg.targetDate,
+    targetClockLabel: formatClockShort(rawClock),
+    position: cfg.position === 'top' ? 'top' : 'bottom',
+    years: Math.max(0, years),
+    months: Math.max(0, months),
+    days: Math.max(0, days),
+    hours: Math.max(0, hours),
+    minutes: Math.max(0, minutes),
+    seconds: Math.max(0, seconds),
+    payPeriods,
+    workdays
+  };
 }
 
 /* Profile & EIN Privacy Helpers */

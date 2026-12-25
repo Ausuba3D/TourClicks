@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tourclicks-pwa-v2.0.0';
+const CACHE_NAME = 'tourclicks-pwa-v2.1.0';
 const OCR_CACHE = 'tourclicks-ocr-runtime-v1';
 
 const APP_SHELL = [

@@ -761,7 +761,7 @@ function generateReportPdfBytes({ from, to, privacyMode }) {
   const p = state.settings.profile || PROFILE_DEFAULTS;
   const fullName = [p.firstName, p.middleInitial ? `${p.middleInitial}.` : '', p.lastName].filter(Boolean).join(' ') || 'Employee profile not set';
   const einDisplay = privacyMode === 'private' ? (p.ein || '--') : privacyMode === 'union' ? maskEin(p.ein) : 'Omitted (Shareable)';
-  const craftUnion = [p.craft, p.union, p.careerStatus, p.levelStep].filter(Boolean).join(' · ') || '--';
+  const craftUnion = [p.craft, p.union, p.careerStatus, formatProfileLevelStep(p)].filter(Boolean).join(' · ') || '--';
   const facility = [p.installation, p.workLocation, [p.city, p.stateCode, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || '--';
 
   currentOps.push('0.96 0.97 0.99 rg 0.84 0.88 0.93 RG 0.7 w');
