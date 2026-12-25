@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://ausuba3d.github.io/TourClicks/"><img src="https://img.shields.io/badge/Launch_App-TourClicks_PWA-2563EB?style=for-the-badge&logo=pwa&logoColor=white" alt="Launch TourClicks PWA" /></a>
   <a href="https://github.com/Ausuba3D/TourClicks/actions/workflows/verify-web.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ausuba3D/TourClicks/verify-web.yml?branch=main&style=for-the-badge&label=PWA%20Build" alt="PWA Build Status" /></a>
-  <img src="https://img.shields.io/badge/Version-2.3.0-0EA5E9?style=for-the-badge" alt="Version 2.3.0" />
+  <img src="https://img.shields.io/badge/Version-2.3.1-0EA5E9?style=for-the-badge" alt="Version 2.3.1" />
   <img src="https://img.shields.io/badge/Privacy-100%25_Local--First-059669?style=for-the-badge" alt="100% Local-First" />
 </p>
 
@@ -30,6 +30,10 @@
 **TourClicks** is a privacy-first, offline-capable Progressive Web App (**PWA / WebAPK**) engineered for United States Postal Service employees to maintain accurate personal records of daily clock rings, USPS hundredths, weekly overtime thresholds, leave balances, FMLA cases, workplace documentation, and official postal forms — **100% locally on your own device** with zero accounts, zero cloud servers, and zero telemetry.
 
 > **Independence Notice:** TourClicks is an independent project by **Ausuba3D**. It is not affiliated with, sponsored by, or endorsed by the United States Postal Service (USPS) or any labor union.
+
+<p align="center">
+  <img src="brand/tourclicks-demo.gif" alt="TourClicks animated feature demo" width="300" />
+</p>
 
 ---
 
