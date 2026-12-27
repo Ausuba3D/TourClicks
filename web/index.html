@@ -2075,6 +2075,33 @@
     </div>
   </dialog>
 
+  <!-- Mandatory Terms & Privacy Update Modal (For Already-Loaded / Returning Users) -->
+  <dialog class="setup-dialog" id="termsConsentDialog">
+    <div class="dialog-head" style="display:block">
+      <div class="row between">
+        <span>Terms of Use &amp; Privacy Notice</span>
+        <span class="smalltext" style="color:var(--header-muted)">Action Required</span>
+      </div>
+    </div>
+    <div class="dialog-body" style="display:grid;gap:12px">
+      <div class="setup-welcome" style="padding-bottom:2px">
+        <img alt="TourClicks — Your tour. Your time." src="assets/tourclicks-logo.png" style="max-width:240px;width:100%;height:auto;border-radius:12px;margin:0 auto 10px;display:block;border:1px solid var(--border)" />
+        <h2 style="font-size:18px;margin-bottom:4px">Please Review &amp; Accept to Continue</h2>
+        <p class="muted smalltext" style="max-width:460px;margin:0 auto">Your saved timecards, schedule, and leave records are completely untouched. Before continuing, please confirm our Terms of Use &amp; Privacy Notice:</p>
+      </div>
+      <div class="setup-terms-box" id="returningTermsBox" style="margin-top:0">
+        <label class="setup-terms-check" for="returningTermsAgree">
+          <input id="returningTermsAgree" type="checkbox" required />
+          <span>I have read and agree to the <a href="wiki/terms-and-privacy.html" target="_blank" rel="noopener">Terms of Use &amp; Privacy Notice</a>. I understand TourClicks is an independent Ausuba3D app (not affiliated with USPS or any labor union), runs 100% locally &ldquo;as is&rdquo; for personal recordkeeping only, and I must verify official records in LiteBlue / ePayroll.</span>
+        </label>
+        <div class="setup-terms-error hidden" id="returningTermsError" role="alert">Please check the box above to confirm you have read and agree before using TourClicks.</div>
+      </div>
+    </div>
+    <div class="setup-actions" style="justify-content:flex-end">
+      <button type="button" class="btn small" id="returningTermsAccept" disabled>Accept &amp; Continue</button>
+    </div>
+  </dialog>
+
   <!-- Support & About Modal (Opened via Top-Bar Coffee Icon) -->
   <dialog id="supportDialog">
     <div class="dialog-head">

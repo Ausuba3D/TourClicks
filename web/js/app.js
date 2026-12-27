@@ -4825,6 +4825,40 @@ function openSetupWizard(force = false) {
   if (!dialog.open) dialog.showModal();
 }
 
+function hasAcceptedCurrentTerms() {
+  return Boolean(state.settings.termsAccepted && state.settings.termsVersion === TERMS_VERSION);
+}
+
+function syncReturningTermsGate() {
+  const chk = document.getElementById('returningTermsAgree');
+  const agreed = Boolean(chk && chk.checked);
+  const btn = document.getElementById('returningTermsAccept');
+  const box = document.getElementById('returningTermsBox');
+  const err = document.getElementById('returningTermsError');
+  if (btn) {
+    btn.disabled = !agreed;
+    btn.title = agreed ? '' : 'Check the Terms of Use & Privacy Notice box first';
+  }
+  if (box) {
+    box.classList.toggle('accepted', agreed);
+    if (agreed) box.classList.remove('needs-agree');
+  }
+  if (err && agreed) err.classList.add('hidden');
+}
+
+function openTermsGateIfNeeded() {
+  // New users go through the full Setup Wizard (which already gates on Terms)
+  if (!state.settings.setupComplete || hasAcceptedCurrentTerms()) return;
+  const dialog = document.getElementById('termsConsentDialog');
+  if (!dialog) return;
+  const chk = document.getElementById('returningTermsAgree');
+  if (chk) chk.checked = false;
+  document.getElementById('returningTermsError')?.classList.add('hidden');
+  document.getElementById('returningTermsBox')?.classList.remove('needs-agree');
+  syncReturningTermsGate();
+  if (!dialog.open) dialog.showModal();
+}
+
 async function finishSetupWizard() {
   try {
     if (!enforceSetupTermsGate()) return;
@@ -6173,6 +6207,7 @@ function bindEvents() {
       await saveState();
       renderAll();
       showToast('Backup imported successfully!', 'good');
+      openTermsGateIfNeeded();
     } catch (err) {
       showToast('Could not import that backup file.', 'bad');
     } finally {
@@ -6401,6 +6436,32 @@ function bindEvents() {
     }
   });
 
+  // Returning-User Mandatory Terms Consent Modal
+  document.getElementById('returningTermsAgree')?.addEventListener('change', syncReturningTermsGate);
+  document.getElementById('termsConsentDialog')?.addEventListener('cancel', e => {
+    const chk = document.getElementById('returningTermsAgree');
+    if (!chk || !chk.checked) {
+      e.preventDefault();
+      document.getElementById('returningTermsError')?.classList.remove('hidden');
+      document.getElementById('returningTermsBox')?.classList.add('needs-agree');
+      showToast('Please read and check the Terms of Use & Privacy Notice to continue.', 'warn');
+    }
+  });
+  document.getElementById('returningTermsAccept')?.addEventListener('click', async () => {
+    const chk = document.getElementById('returningTermsAgree');
+    if (!chk || !chk.checked) {
+      document.getElementById('returningTermsError')?.classList.remove('hidden');
+      document.getElementById('returningTermsBox')?.classList.add('needs-agree');
+      return;
+    }
+    state.settings.termsAccepted = true;
+    state.settings.termsAcceptedAt = new Date().toISOString();
+    state.settings.termsVersion = TERMS_VERSION;
+    await saveState();
+    document.getElementById('termsConsentDialog')?.close();
+    showToast('Terms of Use & Privacy Notice accepted.', 'good');
+  });
+
   // Setup Wizard
   document.getElementById('setupTermsAgree')?.addEventListener('change', syncSetupTermsGate);
   document.getElementById('setupDialog')?.addEventListener('cancel', e => {
@@ -6463,7 +6524,10 @@ function bindEvents() {
     switchView(urlView);
   }
 
-  setTimeout(() => openSetupWizard(false), 120);
+  setTimeout(() => {
+    openSetupWizard(false);
+    openTermsGateIfNeeded();
+  }, 120);
   setInterval(() => {
     renderTimers();
     if (document.querySelector('.view.active')?.id === 'today') {
