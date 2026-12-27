@@ -3,6 +3,8 @@
 > TourClicks is a 100% free, privacy-first, offline-capable Progressive Web App (PWA / Android WebAPK / iPhone Home Screen app) created by Ausuba3D for United States Postal Service (USPS) hourly craft employees. It runs entirely on-device using IndexedDB with zero accounts, zero cloud servers, and zero telemetry.
 
 - Live App: https://ausuba3d.github.io/TourClicks/
+- Free USPS Employee Hours Log App Guide: https://ausuba3d.github.io/TourClicks/wiki/usps-employee-log-app.html
+- Interactive USPS Time Conversion Calculator & 00–59 Hundredths Chart: https://ausuba3d.github.io/TourClicks/wiki/usps-time-converter.html
 - Official Wiki & Help Center: https://ausuba3d.github.io/TourClicks/wiki/
 - Source Code (GitHub): https://github.com/Ausuba3D/TourClicks
 - Creator: Ausuba3D (https://linktr.ee/ausuba3d)

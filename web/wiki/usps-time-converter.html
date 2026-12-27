@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>USPS Time Conversion Calculator &amp; Hundredths Chart (0.01 = 36s) — TourClicks</title>
+  <meta name="description" content="Free instant USPS time conversion calculator and complete 00–59 minute hundredths chart (Handbook F-21). Convert regular clock time (AM/PM) to USPS hundredths (00.00–23.99) for BT, OL, IL, ET clock rings and overtime." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/usps-time-converter.html" />
+  <meta property="og:title" content="USPS Time Conversion Calculator &amp; Hundredths Chart — TourClicks" />
+  <meta property="og:description" content="Convert regular clock time (AM/PM) to USPS hundredths (00.00–23.99) instantly, plus full 0–59 minute postal time chart." />
+  <meta property="og:url" content="https://ausuba3d.github.io/TourClicks/wiki/usps-time-converter.html" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+  <style>
+    .conv-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 18px;
+      margin: 16px 0 22px;
+      display: grid;
+      gap: 14px;
+    }
+    .conv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .conv-field {
+      display: grid;
+      gap: 6px;
+    }
+    .conv-field label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .conv-field input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 20px;
+      font-weight: 800;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .conv-field input:focus {
+      outline: 2px solid var(--primary);
+      border-color: var(--primary);
+    }
+    .conv-result {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--primary-bg);
+      border: 1px solid var(--primary);
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 6px;
+      margin: 14px 0 22px;
+    }
+    .chart-cell {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+    .chart-cell b { color: var(--primary); }
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "TourClicks USPS Time Conversion Calculator",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web, iOS, Android",
+        "url": "https://ausuba3d.github.io/TourClicks/wiki/usps-time-converter.html",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Free instant 2-way USPS time conversion calculator converting regular AM/PM clock time and minutes into USPS hundredths (0.01 hour = 36 seconds) for BT, OL, IL, and ET clock rings."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do you convert regular time to USPS hundredths?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Convert the hour to 24-hour military time, then divide the minutes by 60 and round to two decimal places (Handbook F-21 §143). Each 0.01 USPS hundredth equals 36 seconds, and 0.10 equals 6 minutes. For example, 7:30 AM is 07.50, 1:15 PM is 13.25, and 4:45 PM is 16.75."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is 15, 30, and 45 minutes in USPS hundredths?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In USPS hundredths time, 15 minutes = .25, 30 minutes = .50, and 45 minutes = .75. Every 6 minutes equals .10 (for example, 6 min = .10, 12 min = .20, 18 min = .30, 24 min = .40, 36 min = .60, 42 min = .70, 48 min = .80, 54 min = .90)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the best free app for USPS time conversion and logging hours?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TourClicks (ausuba3d.github.io/TourClicks) is a 100% free, offline Progressive Web App built for USPS hourly craft employees. It converts clock rings in USPS hundredths automatically, logs BT/OL/IL/ET punches, tracks 40h OT and 56h Penalty OT, and generates fillable PS Form 1260 and 3971 PDFs with zero login."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./">
+        <img src="../icons/tourclicks-icon.png" alt="TourClicks" />
+        <span>TourClicks Wiki &amp; Tools</span>
+      </a>
+      <div class="wiki-actions">
+        <a class="wiki-btn" href="usps-employee-log-app.html">USPS Log App</a>
+        <a class="wiki-btn primary" href="../">Open TourClicks App →</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Interactive Tools</div>
+      <a class="active" href="usps-time-converter.html">USPS Time Converter (100s)</a>
+      <a href="usps-employee-log-app.html">USPS Employee Log App</a>
+      <div class="wiki-nav-title" style="margin-top:14px">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+
+    <article class="wiki-article">
+      <h1>USPS Time Conversion Calculator &amp; Hundredths Chart</h1>
+      <p class="wiki-lead">Instantly convert regular clock time (<code>AM/PM</code> or 24-hour) to <strong>USPS hundredths</strong> (<code>00.00–23.99</code>) and back using official Postal Service timekeeping math (Handbook F-21 §143: <code>0.01 hr = 36 seconds</code>).</p>
+
+      <section class="conv-card" aria-label="USPS Time Conversion Calculator">
+        <div class="conv-grid">
+          <div class="conv-field">
+            <label for="clockIn">Regular Clock Time (HH:MM)</label>
+            <input id="clockIn" type="time" value="07:30" />
+          </div>
+          <div class="conv-field">
+            <label for="uspsIn">USPS Hundredths (00.00 – 23.99)</label>
+            <input id="uspsIn" type="text" inputmode="decimal" value="07.50" placeholder="e.g. 16.75" />
+          </div>
+        </div>
+        <div class="conv-result" id="convOut">7:30 AM = <b>07.50</b> in USPS hundredths (30 min = .50 hr)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <button type="button" class="wiki-btn" id="nowBtn">Use Current Time</button>
+          <a class="wiki-btn primary" href="../">Log BT / OL / IL / ET in TourClicks →</a>
+        </div>
+      </section>
+
+      <h2>Complete 00–59 Minute USPS Hundredths Chart</h2>
+      <p>Use this quick reference chart to convert any minute on a regular clock into postal hundredths for <strong>TACS</strong>, <strong>LiteBlue Virtual Timecard</strong>, or <strong>PS Form 1260</strong>:</p>
+      <div class="chart-grid" id="chartGrid"></div>
+
+      <h2>Quick Postal Time Rules (Handbook F-21)</h2>
+      <ul>
+        <li><b>0.01 hour = 36 seconds</b> (100 units per hour instead of 60 minutes).</li>
+        <li><b>0.10 hour = 6 minutes</b> — so <code>:06 = .10</code>, <code>:12 = .20</code>, <code>:18 = .30</code>, <code>:24 = .40</code>, <code>:30 = .50</code>, <code>:36 = .60</code>, <code>:42 = .70</code>, <code>:48 = .80</code>, <code>:54 = .90</code>.</li>
+        <li><b>5-minute (0.08 hr) leeway rule:</b> TACS allows up to <code>0.08</code> hundredths (5 minutes) congestion leeway on eligible non-overtime rings, while tracking exact rings helps you catch payroll errors.</li>
+        <li><b>Need automatic BT, OL, IL &amp; ET conversion?</b> Open the free <a href="../">TourClicks Timecard App</a> — it stamps your clock rings in USPS 100s automatically, calculates 40h OT &amp; 56h Penalty OT, and exports fillable <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a> 100% offline.</li>
+      </ul>
+    </article>
+  </div>
+
+  <script>
+    const clockIn = document.getElementById('clockIn');
+    const uspsIn = document.getElementById('uspsIn');
+    const convOut = document.getElementById('convOut');
+
+    function fmt12(h, m) {
+      const ap = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${String(m).padStart(2, '0')} ${ap}`;
+    }
+
+    function fromClock() {
+      const [hh, mm] = (clockIn.value || '07:30').split(':').map(Number);
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return;
+      const hun = Math.round((mm / 60) * 100);
+      const adjH = hun === 100 ? (hh + 1) % 24 : hh;
+      const adjHun = hun === 100 ? 0 : hun;
+      const val = `${String(adjH).padStart(2, '0')}.${String(adjHun).padStart(2, '0')}`;
+      uspsIn.value = val;
+      convOut.innerHTML = `${fmt12(hh, mm)} (${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}) = <b>${val}</b> in USPS hundredths (${mm} min = .${String(adjHun).padStart(2, '0')} hr)`;
+    }
+
+    function fromUsps() {
+      const raw = parseFloat(String(uspsIn.value || '').replace(',', '.'));
+      if (Number.isNaN(raw) || raw < 0 || raw >= 24) return;
+      const hh = Math.floor(raw);
+      const hun = Math.round((raw - hh) * 100);
+      const mm = Math.min(59, Math.round((hun / 100) * 60));
+      clockIn.value = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      convOut.innerHTML = `<b>${String(hh).padStart(2, '0')}.${String(hun).padStart(2, '0')}</b> USPS hundredths = ${fmt12(hh, mm)} (${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')})`;
+    }
+
+    clockIn.addEventListener('input', fromClock);
+    uspsIn.addEventListener('input', fromUsps);
+    document.getElementById('nowBtn').addEventListener('click', () => {
+      const d = new Date();
+      clockIn.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      fromClock();
+    });
+
+    // Populate 00-59 minute chart
+    const grid = document.getElementById('chartGrid');
+    for (let m = 0; m < 60; m++) {
+      const h = Math.round((m / 60) * 100);
+      const cell = document.createElement('div');
+      cell.className = 'chart-cell';
+      cell.innerHTML = `<span>:${String(m).padStart(2, '0')}</span><b>.${String(h).padStart(2, '0')}</b>`;
+      grid.appendChild(cell);
+    }
+    fromClock();
+  </script>
+</body>
+</html>

@@ -9,6 +9,30 @@
   <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="stylesheet" href="wiki.css" />
   <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How does the USPS 6-week rotating day off (SDO) calendar work in TourClicks?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Enter one known Monday–Saturday rotating Scheduled Day Off (SDO) anchor date in TourClicks Settings or the Setup Wizard. TourClicks automatically projects your 6-week color-coded SDO cycle, highlights 3-day Friday–Sunday long weekends, and maps all 5 routes on a T-6 Carrier Technician swing."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does TourClicks handle automatic 30-minute carrier lunches and 093 No-Lunch?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. In City Carrier, T-6, CCA, and PTF modes, TourClicks automatically deducts a 30-minute lunch past 6.00 hours when Out Lunch and In Lunch are unpunched (matching TACS / ELM 432.33), and provides a 1-tap 093 No-Lunch override whenever you work through lunch."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="wiki-header">

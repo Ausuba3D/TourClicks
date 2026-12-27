@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Free USPS Employee Hours Log App (Offline · No Login) — TourClicks</title>
+  <meta name="description" content="TourClicks is a 100% free, private, offline USPS employee log app for City Carriers, T-6 Technicians, CCAs, PTFs, Clerks, Maintenance, and Mail Handlers. Log BT/OL/IL/ET in hundredths, calculate 40h OT &amp; 56h Penalty OT, and verify LiteBlue Virtual Timecard." />
+  <link rel="canonical" href="https://ausuba3d.github.io/TourClicks/wiki/usps-employee-log-app.html" />
+  <meta property="og:title" content="Free USPS Employee Hours Log App (Offline · No Login) — TourClicks" />
+  <meta property="og:description" content="Log your own USPS clock rings (BT, OL, IL, ET) in hundredths, track 40h/56h overtime, rotating SDOs, and generate fillable PS Form 1260 &amp; 3971 PDFs — 100% free and offline." />
+  <meta property="og:url" content="https://ausuba3d.github.io/TourClicks/wiki/usps-employee-log-app.html" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="wiki.css" />
+  <script>try{if(localStorage.getItem('tourclicks-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "TourClicks — Free USPS Employee Hours Log App",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "iOS, Android, Windows, macOS, Web PWA",
+        "url": "https://ausuba3d.github.io/TourClicks/",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Free, 100% offline USPS employee timecard and hours log app for City Carriers, T-6 Technicians, CCAs, PTFs, Clerks, Maintenance, and Mail Handlers. Logs BT/OL/IL/ET in USPS hundredths, calculates 40h OT and 56h Penalty OT, tracks 6-week rotating SDOs, and generates fillable PS Form 1260 and 3971 PDFs."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does USPS have an official employee hours log app?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "USPS does not offer an official standalone mobile app for logging personal hours; employees check official rings in LiteBlue Virtual Timecard and pay stubs in ePayroll. Many postal workers use an independent timecard app like TourClicks (free, offline, no login) to record their own BT, OL, IL, and ET rings and catch TACS payroll discrepancies."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is TourClicks free and safe to use without entering a LiteBlue password?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. TourClicks is 100% free and never asks for your LiteBlue password or any account login. All timecards, leave balances, photos, voice memos, and on-device OCR comparisons stay strictly in your phone's local storage."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which USPS crafts does TourClicks support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TourClicks supports all hourly USPS crafts: Regular City Carriers (6-week rotating SDO, auto 30m lunch, 093 No-Lunch, PS Form 3996 & 1571 logs), T-6 Carrier Technicians (5-route swing mapping), CCAs & PTFs (12-hour daily limit & 360-day break-in-service tracker), plus Standard mode for Clerks, Maintenance, MVS, and Mail Handlers."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wiki-header">
+    <div class="wiki-header-inner">
+      <a class="wiki-brand" href="./">
+        <img src="../icons/tourclicks-icon.png" alt="TourClicks" />
+        <span>TourClicks Wiki &amp; Tools</span>
+      </a>
+      <div class="wiki-actions">
+        <a class="wiki-btn" href="usps-time-converter.html">USPS 100s Converter</a>
+        <a class="wiki-btn primary" href="../">Open TourClicks App →</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="wiki-shell">
+    <nav class="wiki-nav" aria-label="Wiki navigation">
+      <div class="wiki-nav-title">Interactive Tools</div>
+      <a href="usps-time-converter.html">USPS Time Converter (100s)</a>
+      <a class="active" href="usps-employee-log-app.html">USPS Employee Log App</a>
+      <div class="wiki-nav-title" style="margin-top:14px">Guides</div>
+      <a href="./">Home &amp; Quick Start</a>
+      <a href="hundredths-and-tours.html">USPS Hundredths &amp; Tour 1</a>
+      <a href="overtime-and-postal-week.html">Overtime, POT &amp; 093 No-Lunch</a>
+      <a href="city-carriers-t6-cca-ptf.html">City Carriers, T-6, CCA &amp; PTF</a>
+      <a href="holidays-and-code-28.html">Holidays &amp; Code 28 Exchange</a>
+      <a href="leave-rollover-epayroll-wwl.html">Leave Rollover, ePayroll &amp; WWL</a>
+      <a href="ps-form-1260-and-3971.html">PS Form 1260 &amp; 3971 PDFs</a>
+      <a href="ocr-voice-memos-and-steward-reports.html">LiteBlue OCR, Voice &amp; Reports</a>
+    </nav>
+
+    <article class="wiki-article">
+      <h1>Free USPS Employee Hours Log App (Offline · No Login)</h1>
+      <p class="wiki-lead"><strong>TourClicks</strong> is a 100% free, private, offline Progressive Web App (PWA) built specifically for USPS hourly craft employees to log personal clock rings, track overtime &amp; penalty overtime, and double-check <strong>LiteBlue Virtual Timecard</strong> and <strong>ePayroll</strong>.</p>
+
+      <div class="wiki-callout good">
+        <b>No App Store · No Login · No LiteBlue Password:</b> Install TourClicks straight to your iPhone (Safari → Share → Add to Home Screen) or Android (Install App). Every record stays locally on your device and works completely offline.
+        <div style="margin-top:10px"><a class="wiki-btn primary" href="../">Launch TourClicks Free →</a></div>
+      </div>
+
+      <h2>Why Postal Workers Keep an Independent Hours Log</h2>
+      <p>USPS does not provide an official standalone mobile log app — official rings live inside LiteBlue Virtual Timecard and TACS. Keeping your own independent daily record helps you verify missed rings, lunch deductions, night differential, 40-hour overtime, 56-hour penalty overtime, and holiday pay before payday.</p>
+
+      <h2>TourClicks vs. LiteBlue Virtual Timecard vs. Paid Apps</h2>
+      <table class="wiki-table">
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>TourClicks (PWA)</th>
+            <th>LiteBlue Virtual Timecard</th>
+            <th>Typical Paid Apps</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Price</b></td><td>100% Free</td><td>Official USPS Portal</td><td>Subscription / IAP</td></tr>
+          <tr><td><b>Login / Cloud Account</b></td><td>None (100% Local)</td><td>EIN + Password + MFA</td><td>Usually Required</td></tr>
+          <tr><td><b>Works Offline on Route</b></td><td>Yes (Full Offline)</td><td>No (Requires Internet)</td><td>Varies</td></tr>
+          <tr><td><b>USPS 100s (BT/OL/IL/ET)</b></td><td>1-Tap Stamp &amp; <a href="usps-time-converter.html">Converter</a></td><td>View Only</td><td>Partial</td></tr>
+          <tr><td><b>Carrier SDO, T-6 &amp; 093</b></td><td>6-Week SDO · 5-Route Swing · 093</td><td>No</td><td>Carrier-Only</td></tr>
+          <tr><td><b>PS Form 1260 &amp; 3971 PDFs</b></td><td>Fillable PDFs On-Device</td><td>No</td><td>Rare</td></tr>
+          <tr><td><b>TACS / LiteBlue OCR Check</b></td><td>Private On-Device OCR</td><td>N/A</td><td>No</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Built for Every Hourly USPS Craft</h2>
+      <ul>
+        <li><b>Regular City Carriers &amp; T-6 Technicians:</b> 6-week color-coded rotating SDO calendar, T-6 5-route swing mapping, automatic 30-minute lunch past 6.00h (ELM 432.33) with 1-tap <code>093 No-Lunch</code> override, plus quick-logs for <b>PS Form 3996</b> and <b>PS Form 1571</b>.</li>
+        <li><b>CCAs &amp; PTFs:</b> Flexible schedules, live 12-hour daily work limit tracker, Posted Schedule Proof logs, and 360-day CCA term / 5-day Break-in-Service countdown.</li>
+        <li><b>Clerks, Maintenance, MVS &amp; Mail Handlers:</b> Clean Standard mode, Tour 1 overnight service-day lock, Saturday–Friday 40h OT / 56h Penalty OT tracker, NPMHU penalty exclusion, and automatic multi-year leave rollover.</li>
+      </ul>
+
+      <div class="wiki-callout">
+        <b>Independence Notice:</b> TourClicks is an independent Ausuba3D project and is not affiliated with, sponsored by, or endorsed by the United States Postal Service or any labor union.
+      </div>
+    </article>
+  </div>
+</body>
+</html>

@@ -19,6 +19,8 @@ REQUIRED = [
     'manifest.webmanifest',
     'wiki/wiki.css',
     'wiki/index.html',
+    'wiki/usps-time-converter.html',
+    'wiki/usps-employee-log-app.html',
     'wiki/hundredths-and-tours.html',
     'wiki/overtime-and-postal-week.html',
     'wiki/city-carriers-t6-cca-ptf.html',
