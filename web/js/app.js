@@ -4732,12 +4732,55 @@ async function exportBackupJson(mode = 'download') {
 }
 
 /* ==================== SETUP WIZARD & PWA BANNER ==================== */
+const TERMS_VERSION = '2026-12-27';
+
+function isSetupTermsAccepted() {
+  const chk = document.getElementById('setupTermsAgree');
+  return Boolean(chk && chk.checked);
+}
+
+function syncSetupTermsGate() {
+  const agreed = isSetupTermsAccepted();
+  const nextBtn = document.getElementById('setupNext');
+  const skipBtn = document.getElementById('setupSkip');
+  const box = document.getElementById('setupTermsBox');
+  const err = document.getElementById('setupTermsError');
+  if (nextBtn) {
+    nextBtn.disabled = !agreed;
+    nextBtn.title = agreed ? '' : 'Check the Terms of Use & Privacy Notice box first';
+  }
+  if (skipBtn) {
+    skipBtn.disabled = !agreed;
+    skipBtn.title = agreed ? '' : 'Check the Terms of Use & Privacy Notice box first';
+  }
+  if (box) {
+    box.classList.toggle('accepted', agreed);
+    if (agreed) box.classList.remove('needs-agree');
+  }
+  if (err && agreed) err.classList.add('hidden');
+}
+
+function enforceSetupTermsGate() {
+  if (isSetupTermsAccepted()) return true;
+  renderSetupStep(0);
+  const box = document.getElementById('setupTermsBox');
+  const err = document.getElementById('setupTermsError');
+  if (err) err.classList.remove('hidden');
+  if (box) {
+    box.classList.add('needs-agree');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  showToast('Please read and check the Terms of Use & Privacy Notice to continue.', 'warn');
+  return false;
+}
+
 function renderSetupStep(step) {
   setupStep = Math.max(0, Math.min(2, step));
   document.querySelectorAll('.setup-step').forEach(x => x.classList.toggle('active', Number(x.dataset.step) === setupStep));
   document.querySelectorAll('.setup-progress span').forEach((x, i) => x.classList.toggle('active', i <= setupStep));
   document.getElementById('setupBack').style.visibility = setupStep === 0 ? 'hidden' : 'visible';
   document.getElementById('setupNext').textContent = setupStep === 2 ? 'Finish setup' : 'Continue';
+  syncSetupTermsGate();
 }
 
 function syncSetupCarrierFields() {
@@ -4770,6 +4813,12 @@ function openSetupWizard(force = false) {
   const ccaEl = document.getElementById('setupCcaStartDate');
   if (ccaEl) ccaEl.value = up.ccaStartDate || '';
   syncSetupCarrierFields();
+  const termsChk = document.getElementById('setupTermsAgree');
+  if (termsChk) termsChk.checked = Boolean(state.settings.termsAccepted);
+  const termsErr = document.getElementById('setupTermsError');
+  if (termsErr) termsErr.classList.add('hidden');
+  document.getElementById('setupTermsBox')?.classList.remove('needs-agree');
+  syncSetupTermsGate();
   document.getElementById('setupBalanceDate').value = state.settings.balanceDate || todayIso();
   document.getElementById('setupAlRate').value = state.settings.alRate || 6;
   document.getElementById('setupSlRate').value = state.settings.slRate || 4;
@@ -4778,6 +4827,7 @@ function openSetupWizard(force = false) {
 
 async function finishSetupWizard() {
   try {
+    if (!enforceSetupTermsGate()) return;
     saveScheduleEditor('setup');
     const chosenRole = document.getElementById('setupCraftRole')?.value || 'standard';
     const setupT6 = {};
@@ -4816,6 +4866,9 @@ async function finishSetupWizard() {
       state.settings.leaveYearEnd = ly.end;
       state.settings.balanceDate = balDate;
     }
+    state.settings.termsAccepted = true;
+    state.settings.termsAcceptedAt = state.settings.termsAcceptedAt || new Date().toISOString();
+    state.settings.termsVersion = TERMS_VERSION;
     state.settings.setupComplete = true;
     await saveState();
     document.getElementById('setupDialog').close();
@@ -6349,12 +6402,24 @@ function bindEvents() {
   });
 
   // Setup Wizard
+  document.getElementById('setupTermsAgree')?.addEventListener('change', syncSetupTermsGate);
+  document.getElementById('setupDialog')?.addEventListener('cancel', e => {
+    if (!isSetupTermsAccepted()) {
+      e.preventDefault();
+      enforceSetupTermsGate();
+    }
+  });
   document.getElementById('setupBack').addEventListener('click', () => renderSetupStep(setupStep - 1));
   document.getElementById('setupNext').addEventListener('click', () => {
+    if (!enforceSetupTermsGate()) return;
     if (setupStep < 2) renderSetupStep(setupStep + 1);
     else finishSetupWizard();
   });
   document.getElementById('setupSkip').addEventListener('click', async () => {
+    if (!enforceSetupTermsGate()) return;
+    state.settings.termsAccepted = true;
+    state.settings.termsAcceptedAt = state.settings.termsAcceptedAt || new Date().toISOString();
+    state.settings.termsVersion = TERMS_VERSION;
     state.settings.setupComplete = true;
     await saveState();
     document.getElementById('setupDialog').close();

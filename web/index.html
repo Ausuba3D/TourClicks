@@ -2019,7 +2019,13 @@
             </div>
           </div>
         </div>
-        <div class="callout info" style="text-align:left;margin-top:10px;margin-bottom:0">TourClicks is an independent Ausuba3D project and is not affiliated with or endorsed by USPS or any labor union.</div>
+        <div class="setup-terms-box" id="setupTermsBox">
+          <label class="setup-terms-check" for="setupTermsAgree">
+            <input id="setupTermsAgree" type="checkbox" required />
+            <span>I have read and agree to the <a href="wiki/terms-and-privacy.html" target="_blank" rel="noopener">Terms of Use &amp; Privacy Notice</a>. I understand TourClicks is an independent Ausuba3D app (not affiliated with USPS or any labor union), runs 100% locally &ldquo;as is&rdquo; for personal recordkeeping only, and I must verify official records in LiteBlue / ePayroll.</span>
+          </label>
+          <div class="setup-terms-error hidden" id="setupTermsError" role="alert">Please check the box above to confirm you have read and agree to the Terms of Use &amp; Privacy Notice before continuing.</div>
+        </div>
       </section>
       <section class="setup-step" data-step="1">
         <h2 style="margin-bottom:4px">Regular weekly schedule</h2>

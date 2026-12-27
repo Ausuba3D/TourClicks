@@ -3621,6 +3621,62 @@ dialog::backdrop {
   background: var(--bg-card-elevated);
 }
 
+.setup-terms-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong, var(--border));
+  background: var(--bg-card-elevated);
+  text-align: left;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.setup-terms-box.accepted {
+  border-color: var(--good);
+}
+
+.setup-terms-box.needs-agree {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.22);
+}
+
+.setup-terms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.setup-terms-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.setup-terms-check a {
+  color: var(--primary-text, var(--primary));
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.setup-terms-error {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.setup-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Fullscreen Image Viewer Dialog */
 .image-dialog {
   position: fixed;
