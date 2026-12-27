@@ -33,3 +33,4 @@
 - [Leave Rollover, ePayroll Sync, FMLA & Wounded Warrior Leave](https://ausuba3d.github.io/TourClicks/wiki/leave-rollover-epayroll-wwl.html)
 - [Fillable PS Form 1260 & PS Form 3971 PDFs](https://ausuba3d.github.io/TourClicks/wiki/ps-form-1260-and-3971.html)
 - [LiteBlue OCR, Timeline Voice Memos & Steward Reports](https://ausuba3d.github.io/TourClicks/wiki/ocr-voice-memos-and-steward-reports.html)
+- [Terms of Use & Privacy Notice](https://ausuba3d.github.io/TourClicks/wiki/terms-and-privacy.html)

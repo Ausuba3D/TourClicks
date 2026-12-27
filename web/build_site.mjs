@@ -26,6 +26,7 @@ const REQUIRED = [
   'wiki/leave-rollover-epayroll-wwl.html',
   'wiki/ps-form-1260-and-3971.html',
   'wiki/ocr-voice-memos-and-steward-reports.html',
+  'wiki/terms-and-privacy.html',
   'sw.js',
   'css/theme.css',
   'js/core.js',
